@@ -183,7 +183,7 @@ export class Ui {
     PALETTE.forEach((block, i) => {
       const slot = el("button", "slot");
       slot.append(swatch(block));
-      const key = i < 9 ? String(i + 1) : i === 9 ? "0" : "";
+      const key = i < 9 ? String(i + 1) : (["0", "-", "="][i - 9] ?? "");
       // The digit drawn on the slot is its key: a screen reader says it as the slot's shortcut.
       if (key) {
         slot.append(el("span", "key", key));

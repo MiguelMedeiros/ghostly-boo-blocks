@@ -4,13 +4,15 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- The hotbar's 11th and 12th slots show their keys, - and =, and the help and the world's name for a screen reader
+  say that 0, - and = choose a block too. Before, both said only 1 to 9, so those three keys were never told.
 - The menu (⋯) closed with the mouse gives the keys back to the world. Before, ⋯ kept the focus, so the next Space
   opened the menu again instead of jumping, and the world took no keys until the person clicked it. Closed by
   keyboard, ⋯ keeps the focus, as before.
 - The published page has its `<main>` landmark too: the build wrote the page with a plain `<div>`, so the landmark
   above reached only the dev page. Start a new world's red button and a phone's Fly or place-mode button switched on
   read at 4.5:1 or more; before, white on red was 4.49:1, and Walk was white on purple at 3.99:1 (2.48:1 in the dark
-  theme). A screen reader hears each hotbar slot's key (1-9, 0) as its shortcut, and no longer finds the picked
+  theme). A screen reader hears each hotbar slot's key (1-9, 0, -, =) as its shortcut, and no longer finds the picked
   block's name flashed over the hotbar as stray text outside the page's landmark.
 - Screen readers: the world is an application to them, so it no longer sits as a silent, role-less stop that takes
   the focus (`role="application"`, named with the game and its keys), so W A S D, Q, E, the arrows and Space reach the
