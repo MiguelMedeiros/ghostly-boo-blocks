@@ -87,9 +87,11 @@ describe("The hotbar", () => {
   it("names each slot by its block and gives the key drawn on it as its shortcut", () => {
     const { host } = page();
     const slots = [...host.querySelectorAll<HTMLButtonElement>(".hotbar .slot")];
-    expect(slots.length).toBeGreaterThan(9);
+    expect(slots.length).toBeGreaterThan(12);
+    // The keys main.ts picks a slot with: Digit1-9, Digit0, Minus, Equal. The slots after those have no key.
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
     slots.forEach((slot, i) => {
-      const key = i < 9 ? String(i + 1) : i === 9 ? "0" : null;
+      const key = keys[i] ?? null;
       expect(slot.getAttribute("aria-label")).toBe(slot.title);
       expect(slot.getAttribute("aria-keyshortcuts")).toBe(key);
       expect(slot.querySelector(".key")?.textContent ?? null).toBe(key);
