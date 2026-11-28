@@ -251,9 +251,13 @@ export class Session {
       const section = this.sectionQueue.shift();
       if (section === undefined || this.state !== "here") return;
       const entries = this.world.sectionEdits(section).map(([cell, stamp]): [number, number] => [localOf(cell), stamp]);
+      // The edits are the world's of now: a new world (either side's) while the section goes ends it, else its other
+      // frames would carry the old world's blocks under the new world's tag.
+      const world = this.world.id;
       for (let i = 0; i < entries.length; i += RECORDS_PER_FRAME) {
+        if (this.state !== "here" || !sameWorld(world, this.world.id)) break;
         const started = this.now();
-        const ok = await this.send({ t: "sec", w: tagOf(this.world.id), k: section, e: encodeSection(entries.slice(i, i + RECORDS_PER_FRAME)) });
+        const ok = await this.send({ t: "sec", w: tagOf(world), k: section, e: encodeSection(entries.slice(i, i + RECORDS_PER_FRAME)) });
         if (!ok) return;
         const wait = gap - (this.now() - started);
         if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));

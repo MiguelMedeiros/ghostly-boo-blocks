@@ -4,6 +4,10 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- A new world started during a catch-up no longer gets old blocks. A part of the world with more than 3000 edits goes
+  to the contact in several messages; when either side started a new world before the last of them went, the rest
+  carried the old world's blocks under the new world's name, so they showed up in the contact's empty new world and
+  came back from there. The rest of such a part now stays unsent.
 - The menu (⋯) closed with the mouse gives the keys back to the world. Before, ⋯ kept the focus, so the next Space
   opened the menu again instead of jumping, and the world took no keys until the person clicked it. Closed by
   keyboard, ⋯ keeps the focus, as before.
