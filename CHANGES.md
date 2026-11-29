@@ -4,6 +4,8 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- A world opens faster: the start draws the whole world in one go, and its longest pause, 0.61 s on a page slowed 4x,
+  is 0.40 s (0.26 s to 0.21 s at full speed). The same pictures, built from fewer reads and no throwaway arrays.
 - The hotbar's 11th and 12th slots show their keys, - and =, and the help and the world's name for a screen reader
   say that 0, - and = choose a block too. Before, both said only 1 to 9, so those three keys were never told.
 - The menu (⋯) closed with the mouse gives the keys back to the world. Before, ⋯ kept the focus, so the next Space
