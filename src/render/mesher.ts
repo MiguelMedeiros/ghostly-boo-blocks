@@ -40,18 +40,59 @@ export function tileUv(tile: number, u: number, v: number): [number, number] {
   return [(col + INSET + u * (1 - 2 * INSET)) / ATLAS_TILES, (row + INSET + v * (1 - 2 * INSET)) / ATLAS_TILES];
 }
 
+/** A mesh being built, in typed arrays that double when full: a world's worth of plain arrays kept the GC busy. */
 class Builder {
-  vertices: number[] = [];
-  indices: number[] = [];
+  private vertices = new Float32Array(FLOATS_PER_VERTEX * 256);
+  private indices = new Uint32Array(6 * 64);
+  private floats = 0;
+  private ints = 0;
+  /** The vertices so far. */
+  get count(): number {
+    return this.floats / FLOATS_PER_VERTEX;
+  }
+  vertex(x: number, y: number, z: number, u: number, v: number, light: number): void {
+    if (this.floats + FLOATS_PER_VERTEX > this.vertices.length) {
+      const more = new Float32Array(this.vertices.length * 2);
+      more.set(this.vertices);
+      this.vertices = more;
+    }
+    const a = this.vertices;
+    const at = this.floats;
+    a[at] = x;
+    a[at + 1] = y;
+    a[at + 2] = z;
+    a[at + 3] = u;
+    a[at + 4] = v;
+    a[at + 5] = light;
+    this.floats += FLOATS_PER_VERTEX;
+  }
   quad(corners: number[][], light: number[]): void {
-    const base = this.vertices.length / FLOATS_PER_VERTEX;
-    for (const c of corners) this.vertices.push(...c);
-    // Split the quad along the diagonal that keeps the occlusion smooth.
-    if (light[0] + light[2] < light[1] + light[3]) this.indices.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
-    else this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    const base = this.count;
+    for (const c of corners) this.vertex(c[0], c[1], c[2], c[3], c[4], c[5]);
+    this.split(base, light);
+  }
+  /** The two triangles of the quad whose four vertices start at `base`. */
+  split(base: number, light: number[]): void {
+    if (this.ints + 6 > this.indices.length) {
+      const more = new Uint32Array(this.indices.length * 2);
+      more.set(this.indices);
+      this.indices = more;
+    }
+    const a = this.indices;
+    const at = this.ints;
+    // Split the quad along the diagonal that keeps the occlusion smooth. Corners 1-2-3 and 1-3-0, or
+    // 0-1-2 and 0-2-3: the same triangles shifted by one corner.
+    const s = light[0] + light[2] < light[1] + light[3] ? 1 : 0;
+    a[at] = base + s;
+    a[at + 1] = base + s + 1;
+    a[at + 2] = base + s + 2;
+    a[at + 3] = base + s;
+    a[at + 4] = base + s + 2;
+    a[at + 5] = base + ((s + 3) % 4);
+    this.ints += 6;
   }
   done() {
-    return { vertices: new Float32Array(this.vertices), indices: new Uint32Array(this.indices) };
+    return { vertices: this.vertices.slice(0, this.floats), indices: this.indices.slice(0, this.ints) };
   }
 }
 
@@ -63,13 +104,42 @@ function faceShows(block: number, other: number): boolean {
   return true;
 }
 
+/**
+ * For each face, the eight cells around the cell in front of it, in its plane, and for each of its corners which three
+ * of them shade that corner (the two beside it, then the one diagonal to it). Each is read once per face, not once per
+ * corner: four corners share them.
+ */
+const RING = FACES.map((face) => {
+  const [nx, ny, nz] = face.n;
+  const ring: [number, number, number][] = [];
+  const at = (o: [number, number, number]): number => {
+    const i = ring.findIndex((r) => r[0] === o[0] && r[1] === o[1] && r[2] === o[2]);
+    return i >= 0 ? i : ring.push(o) - 1;
+  };
+  const corners = face.c.map(([cx, cy, cz]) => {
+    const ox = nx !== 0 ? 0 : cx ? 1 : -1;
+    const oy = ny !== 0 ? 0 : cy ? 1 : -1;
+    const oz = nz !== 0 ? 0 : cz ? 1 : -1;
+    const axes = [ox !== 0 ? [ox, 0, 0] : null, oy !== 0 ? [0, oy, 0] : null, oz !== 0 ? [0, 0, oz] : null].filter((a): a is number[] => a !== null);
+    return [at([nx + axes[0][0], ny + axes[0][1], nz + axes[0][2]]), at([nx + axes[1][0], ny + axes[1][1], nz + axes[1][2]]), at([nx + ox, ny + oy, nz + oz])];
+  });
+  return { offsets: ring, corners };
+});
+
+/** Each tile's atlas coordinates at a face's four corners, [u0, v0, ... u3, v3] per face: tileUv worked out once. */
+const UV = Array.from({ length: ATLAS_TILES * ATLAS_TILES }, (_, tile) => FACES.map((face) => face.c.flatMap(([, , , u, v]) => tileUv(tile, u, v))));
+
+/** A face's light at each occlusion level (0 to 3), worked out once. */
+const LIGHT = FACES.map((face) => [0, 1, 2, 3].map((ao) => face.shade * (0.45 + (ao / 3) * 0.55)));
+
 export function meshSection(world: BlockSource, section: number): SectionMesh {
   const sx = (section % SECTIONS_X) * SECTION;
   const sz = (Math.floor(section / SECTIONS_X) % SECTIONS_Z) * SECTION;
   const sy = Math.floor(section / (SECTIONS_X * SECTIONS_Z)) * SECTION;
   const solid = new Builder();
   const water = new Builder();
-  const occludes = (x: number, y: number, z: number) => (isOpaque(world.get(x, y, z)) ? 1 : 0);
+  const shut = new Uint8Array(8);
+  const light = [0, 0, 0, 0];
   for (let y = sy; y < sy + SECTION; y++) {
     for (let z = sz; z < sz + SECTION; z++) {
       for (let x = sx; x < sx + SECTION; x++) {
@@ -77,36 +147,34 @@ export function meshSection(world: BlockSource, section: number): SectionMesh {
         const kind = BLOCKS[block];
         if (!kind) continue;
         const out = block === WATER ? water : solid;
-        for (const face of FACES) {
+        const shaded = !kind.glow && block !== WATER;
+        // Water's surface sits a little lower than a full block when nothing is on it.
+        const lowered = block === WATER && world.get(x, y + 1, z) !== WATER ? 0.12 : 0;
+        for (let f = 0; f < 6; f++) {
+          const face = FACES[f];
           const [nx, ny, nz] = face.n;
           if (!faceShows(block, world.get(x + nx, y + ny, z + nz))) continue;
-          const tile = kind.tiles[face.slot];
-          // Water's surface sits a little lower than a full block when nothing is on it.
-          const lowered = block === WATER && world.get(x, y + 1, z) !== WATER ? 0.12 : 0;
-          const corners: number[][] = [];
-          const light: number[] = [];
-          for (const [cx, cy, cz, u, v] of face.c) {
-            let ao = 3;
-            if (!kind.glow && block !== WATER) {
-              // The three cells around this corner just outside the face.
-              const ox = nx !== 0 ? 0 : cx ? 1 : -1;
-              const oy = ny !== 0 ? 0 : cy ? 1 : -1;
-              const oz = nz !== 0 ? 0 : cz ? 1 : -1;
-              const px = x + nx;
-              const py = y + ny;
-              const pz = z + nz;
-              const axes = [ox !== 0 ? [ox, 0, 0] : null, oy !== 0 ? [0, oy, 0] : null, oz !== 0 ? [0, 0, oz] : null].filter((a): a is number[] => a !== null);
-              const s1 = occludes(px + axes[0][0], py + axes[0][1], pz + axes[0][2]);
-              const s2 = occludes(px + axes[1][0], py + axes[1][1], pz + axes[1][2]);
-              const corner = occludes(px + ox, py + oy, pz + oz);
-              ao = s1 && s2 ? 0 : 3 - (s1 + s2 + corner);
+          const uv = UV[kind.tiles[face.slot]][f];
+          const ring = RING[f];
+          if (shaded) {
+            for (let i = 0; i < 8; i++) {
+              const [ox, oy, oz] = ring.offsets[i];
+              shut[i] = isOpaque(world.get(x + ox, y + oy, z + oz)) ? 1 : 0;
             }
-            const l = kind.glow ? 1 : face.shade * (0.45 + (ao / 3) * 0.55);
-            const [tu, tv] = tileUv(tile, u, v);
-            corners.push([x + cx, y + cy - (cy ? lowered : 0), z + cz, tu, tv, l]);
-            light.push(l);
           }
-          out.quad(corners, light);
+          const base = out.count;
+          for (let c = 0; c < 4; c++) {
+            const [cx, cy, cz] = face.c[c];
+            let ao = 3;
+            if (shaded) {
+              const [a, b, d] = ring.corners[c];
+              ao = shut[a] && shut[b] ? 0 : 3 - (shut[a] + shut[b] + shut[d]);
+            }
+            const l = kind.glow ? 1 : LIGHT[f][ao];
+            out.vertex(x + cx, y + cy - (cy ? lowered : 0), z + cz, uv[c * 2], uv[c * 2 + 1], l);
+            light[c] = l;
+          }
+          out.split(base, light);
         }
       }
     }

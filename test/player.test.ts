@@ -150,4 +150,31 @@ describe("drawing", () => {
     const two: BlockSource = { get: (x, y, z) => ((x === 1 || x === 2) && y === 1 && z === 1 ? STONE : AIR) };
     expect(meshSection(two, 0).solid.indices.length).toBe(10 * 6);
   });
+
+  it("darkens a face's corners by the blocks around them", () => {
+    // A stone floor at y = 0 and a stone on it at x = 2: the top of (1, 0, 1) is shaded on its side by x = 2 only.
+    const floor: BlockSource = { get: (x, y, z) => (y === 0 || (x === 2 && y === 1 && z === 1) ? STONE : AIR) };
+    const { vertices } = meshSection(floor, 0).solid;
+    // Each face is 4 vertices in a row: the one whose corners are all at y = 1 within x 1-2, z 1-2.
+    const quads: number[][][] = [];
+    for (let i = 0; i < vertices.length; i += 4 * FLOATS_PER_VERTEX) {
+      quads.push([0, 1, 2, 3].map((c) => [...vertices.slice(i + c * FLOATS_PER_VERTEX, i + (c + 1) * FLOATS_PER_VERTEX)]));
+    }
+    const top = quads.find((q) => q.every(([x, y, z]) => y === 1 && x >= 1 && x <= 2 && z >= 1 && z <= 2))!;
+    expect(top.map(([x, , z, , , light]) => [x, z, light]).sort()).toEqual([
+      [1, 1, 1],
+      [1, 2, 1],
+      [2, 1, expect.closeTo(0.45 + (2 / 3) * 0.55, 5)],
+      [2, 2, expect.closeTo(0.45 + (2 / 3) * 0.55, 5)],
+    ]);
+  });
+
+  // Opening a world meshes all of it in one go: a lone block reads its cells, its 6 neighbours, and for each face the
+  // 8 cells around the one in front of it, once each, not once for each of the face's 4 corners (3 x 4).
+  it("reads each cell that shades a face once", () => {
+    let reads = 0;
+    const one: BlockSource = { get: (x, y, z) => (reads++, x === 1 && y === 1 && z === 1 ? STONE : AIR) };
+    meshSection(one, 0);
+    expect(reads).toBe(16 * 16 * 16 + 6 + 6 * 8);
+  });
 });
