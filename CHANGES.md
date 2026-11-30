@@ -4,6 +4,9 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- Building together catches up on a slow link. The chat answers a frame it has no room for with "too fast", and Boo
+  Blocks stopped there: the rest of a big world never reached the contact until one of you opened it again, and an
+  edit whose frame was refused was lost the same way. It now asks again a moment later and sends what is missing.
 - A contact whose name is only blank-looking characters (a Hangul filler, the Braille blank, private-use or
   unassigned code points) shows as "your contact". Before, the tag over their head and the status line showed an
   empty name.

@@ -33,8 +33,10 @@ export class MockBroker implements MiniAppApi {
   requests = 0;
   /** Milliseconds a frame takes to arrive. */
   latency = 0;
-  /** Return true to refuse a frame with "offline" while the contact is still there (a full channel). */
+  /** Return true to refuse a frame while the contact is still there (a full channel), with `noRoomCode`. */
   noRoom: (value: MiniAppJson) => boolean = () => false;
+  /** What a full channel answers: the client says `too-fast`; an older one said `offline`. */
+  noRoomCode: "offline" | "too-fast" = "offline";
   /** Return true to lose a frame on its way (as when the session drops). */
   drop: (value: MiniAppJson) => boolean = () => false;
   /** Return true to never answer a storage write and not apply it: the page went (a reload) before it was made. */
@@ -128,7 +130,8 @@ export class MockBroker implements MiniAppApi {
       if (busy) return refuse(busy);
       if (!this.inChat) return refuse("not-allowed");
       if (!this.isOpen) return refuse("not-open");
-      if (!this.online || this.noRoom(value)) return refuse("offline");
+      if (!this.online) return refuse("offline");
+      if (this.noRoom(value)) return refuse(this.noRoomCode);
       const peer = this.peer;
       if (!peer?.isOpen) return refuse("peer-closed");
       if (!strictJson(value)) return refuse("bad-request");
