@@ -4,6 +4,9 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- A contact whose name is only blank-looking characters (a Hangul filler, the Braille blank, private-use or
+  unassigned code points) shows as "your contact". Before, the tag over their head and the status line showed an
+  empty name.
 - A world opens faster: the start draws the whole world in one go, and its longest pause, 0.61 s on a page slowed 4x,
   is 0.40 s (0.26 s to 0.21 s at full speed). The same pictures, built from fewer reads and no throwaway arrays.
 - The hotbar's 11th and 12th slots show their keys, - and =, and the help and the world's name for a screen reader
