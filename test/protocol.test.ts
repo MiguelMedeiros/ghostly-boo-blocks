@@ -49,4 +49,12 @@ describe("protocol", () => {
     expect(cleanName("​")).toBeUndefined();
     expect(cleanName(42)).toBeUndefined();
   });
+
+  it("takes a name of blank-looking characters as no name, so the tag says your contact", () => {
+    // Hangul fillers, the Braille blank, the object replacement character, private use, a lone surrogate: nothing to see.
+    for (const blank of ["\u3164", "\u115f\u1160", "\uffa0", "\u2800\u2800", "\ufffc", "\ue000", "\ud800"]) expect(cleanName(blank)).toBeUndefined();
+    expect(cleanName("Ana\u3164Maria")).toBe("AnaMaria");
+    expect(cleanName("Ana \u2800")).toBe("Ana");
+    expect(cleanName("👻 Boo")).toBe("👻 Boo");
+  });
 });

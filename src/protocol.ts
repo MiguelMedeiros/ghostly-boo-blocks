@@ -65,11 +65,17 @@ function worldOf(v: unknown): WorldId | null {
   return idOf(v as WorldTag);
 }
 
-/** A name as sent by a contact: control and formatting characters out, spaces folded, cut to NAME_CHARS. */
+/**
+ * A name as sent by a contact: NFC, then no character of Unicode's "Other" classes (controls, formatting, a lone
+ * surrogate, private use, unassigned), no line or paragraph separator and no blank that is not a space (the Hangul
+ * fillers, the Braille blank, the object replacement character), spaces folded, cut to NAME_CHARS. None when no
+ * letter, digit, punctuation or symbol is left: a name nobody could see, so the tag says "your contact" instead.
+ */
 export function cleanName(name: unknown): string | undefined {
   if (typeof name !== "string") return undefined;
-  const clean = [...name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, NAME_CHARS).join("").trim();
-  return clean || undefined;
+  const clean = name.normalize("NFC").replace(/[\p{C}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0\u2800\ufffc]/gu, "").replace(/\s+/g, " ").trim();
+  const cut = [...clean].slice(0, NAME_CHARS).join("").trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(cut) ? cut : undefined;
 }
 
 function poseOf(v: unknown): Pose | null {
