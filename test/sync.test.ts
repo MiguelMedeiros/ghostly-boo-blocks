@@ -121,6 +121,37 @@ describe("building together", () => {
     expect(a.overLimit + b.overLimit).toBe(0);
   }, 30_000);
 
+  it("catches up in the end when the client answers a full channel with too-fast", async () => {
+    const [a, b] = pairBrokers();
+    const ana = await side(a);
+    let n = 0;
+    for (let x = 0; x < 128 && n < 9000; x++) for (let z = 0; z < 128 && n < 9000; z++) if (ana.place(x, 59, z, STONE)) n++;
+    await ana.store.flush();
+    let refused = 0;
+    a.noRoomCode = "too-fast";
+    a.noRoom = (v) => (v as { t?: string }).t === "sec" && refused++ < 3;
+    const bob = await side(b);
+    await waitFor(() => converged(ana, bob), 15_000, "Bob to have every edit after the retry");
+    expect(refused).toBeGreaterThanOrEqual(3);
+    expect(a.overLimit + b.overLimit).toBe(0);
+  }, 30_000);
+
+  it("sends an edit again whose tick the client refused with too-fast", async () => {
+    const [a, b] = pairBrokers();
+    const ana = await side(a);
+    const bob = await side(b);
+    await waitFor(() => converged(ana, bob), 2000);
+    // Both hellos answered, so no section of the catch-up carries the edit instead.
+    await waitFor(() => a.sent.some((v) => (v as { t?: string }).t === "hello") && b.sent.some((v) => (v as { t?: string }).t === "hello"), 2000);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    let refused = 0;
+    a.noRoomCode = "too-fast";
+    a.noRoom = (v) => (v as { t?: string; e?: string }).t === "tick" && (v as { e?: string }).e !== undefined && refused++ < 1;
+    expect(ana.place(70, 59, 70, STONE)).toBe(true);
+    await waitFor(() => converged(ana, bob), 3000, "Bob to have the refused edit");
+    expect(refused).toBe(1);
+  }, 10_000);
+
   it("takes the contact's new world, and drops the edits of the old one", async () => {
     const [a, b] = pairBrokers();
     const ana = await side(a);

@@ -160,11 +160,12 @@ export class Session {
         // The contact is gone for now; the next hello catches up.
         this.outbox = [];
         this.sectionQueue.length = 0;
-        // "offline" also answers a frame the chat's channel had no room for while the contact is still here (a
-        // catch-up of many sections on a slow link). If they are still here in a moment, ask again for the
-        // contact's hashes: whatever did not go is found and sent then. A real disconnection ends in a peer event.
-        if (code === "offline") this.retryLater();
       }
+      // The client answers a frame the chat's channel has no room for while the contact is still here (a catch-up
+      // of many sections on a slow link) with "too-fast" (an older one said "offline"). If they are still here in a
+      // moment, ask again for the contact's hashes: whatever did not go is found and sent then. A real
+      // disconnection ends in a peer event.
+      if (code === "offline" || code === "too-fast") this.retryLater();
       return false;
     }
   }
