@@ -8,6 +8,9 @@
 import { MINI_APP_LIMITS, type MiniAppApi, type MiniAppContext, type MiniAppJson, type MiniAppPeerEvent } from "../src/vendor/miniApp.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
+/** What one stored key takes of the scope, as the client counts it: the row, the key's bytes several times over, the value. */
+const rowBytes = (key: string, text: string) =>
+  MINI_APP_LIMITS.storageRowBytes + MINI_APP_LIMITS.storageKeyTimes * bytes(key) + bytes(text);
 
 /** Strict JSON, as the client's broker takes it. */
 export function strictJson(value: unknown): boolean {
@@ -72,7 +75,7 @@ export class MockBroker implements MiniAppApi {
   /** Bytes the scope holds, as the broker counts them. */
   usedBytes(skip?: string): number {
     let total = 0;
-    for (const [k, v] of this.stored) if (k !== skip) total += bytes(k) + bytes(v) + MINI_APP_LIMITS.storageRowBytes;
+    for (const [k, v] of this.stored) if (k !== skip) total += rowBytes(k, v);
     return total;
   }
 
@@ -105,7 +108,7 @@ export class MockBroker implements MiniAppApi {
       if (!strictJson(value)) return refuse("bad-request");
       const text = JSON.stringify(value);
       if (bytes(text) > MINI_APP_LIMITS.storageValueBytes) return refuse("too-large");
-      const after = this.usedBytes(key) + bytes(key) + bytes(text) + MINI_APP_LIMITS.storageRowBytes;
+      const after = this.usedBytes(key) + rowBytes(key, text);
       if (after > this.storageBytes && after > this.usedBytes()) return refuse("full");
       this.stored.set(key, text);
     },
