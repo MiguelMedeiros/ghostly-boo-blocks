@@ -60,10 +60,28 @@ async function shot(peer: Peer, name: string): Promise<void> {
 const SPOTS: [number, number][] = [[0.5, 0.8], [0.5, 0.72], [0.42, 0.78], [0.58, 0.78], [0.5, 0.66], [0.35, 0.8], [0.65, 0.8], [0.5, 0.6], [0.3, 0.7], [0.7, 0.7]];
 
 /**
+ * How long build() holds the arrow keys. The view turns 2.2 rad/s sideways and 1.32 rad/s up or down (`TURN` in
+ * src/main.ts), and looking down stops at -1.55 rad: 2.6 s down gets there from anywhere, 0.8 s up from there looks
+ * about 0.5 rad down, and 0.72 s left is about a quarter turn. test/e2e-build.test.ts replays them on the ground.
+ */
+const LOOK_DOWN_MS = 2600;
+const LOOK_UP_MS = 800;
+const QUARTER_TURN_MS = 720;
+
+async function hold(page: Page, key: string, ms: number): Promise<void> {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(key);
+}
+
+/**
  * Breaks (left) or places (right) a block: a person starts a few blocks from the middle at random, so the spot that
- * reaches a block differs; this tries spots (looking further down between rounds) until a cell changes. With the
- * contact in, it first waits until both sides count the same cells: a contact's edit still on its way would otherwise
- * arrive during a try and pass for this side's own.
+ * reaches a block differs; this tries spots until a cell changes. First where the person looks. Where they look is kept
+ * across a close, and it can be steep, or face a tree up close: then every spot reaches the ground under them or a
+ * trunk right in front, and the cell a block would fill is one they stand in ("no room"). So the next rounds look about
+ * 0.5 rad down (all the way down, where the view stops, then up for a set time), then turn a quarter at a time: the
+ * four sides, each with the ground 1 to 3 blocks ahead. With the contact in, it first waits until both sides count the
+ * same cells: a contact's edit still on its way would otherwise arrive during a try and pass for this side's own.
  */
 async function build(page: Page, button: "left" | "right", contact?: Page): Promise<void> {
   const view = blocks(page).locator("canvas.view");
@@ -71,6 +89,13 @@ async function build(page: Page, button: "left" | "right", contact?: Page): Prom
   if (contact) await expect.poll(async () => (await edits(page)) === (await edits(contact)), { timeout: 30_000 }).toBe(true);
   const before = await edits(page);
   for (let round = 0; round < 5; round++) {
+    if (round > 0) {
+      await view.focus();
+      if (round === 1) {
+        await hold(page, "ArrowDown", LOOK_DOWN_MS);
+        await hold(page, "ArrowUp", LOOK_UP_MS);
+      } else await hold(page, "ArrowLeft", QUARTER_TURN_MS);
+    }
     for (const [fx, fy] of SPOTS) {
       await view.click({ position: { x: Math.round(box.width * fx), y: Math.round(box.height * fy) }, button });
       try {
@@ -80,13 +105,6 @@ async function build(page: Page, button: "left" | "right", contact?: Page): Prom
         // Nothing within reach there.
       }
     }
-    await view.focus();
-    await page.keyboard.down("ArrowDown");
-    await page.waitForTimeout(250);
-    await page.keyboard.up("ArrowDown");
-    await page.keyboard.down("ArrowLeft");
-    await page.waitForTimeout(400);
-    await page.keyboard.up("ArrowLeft");
   }
   throw new Error("no block within reach");
 }
