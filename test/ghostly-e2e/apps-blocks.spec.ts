@@ -172,15 +172,25 @@ test("two people build in one Boo Blocks world in their chat, and find it again 
   const together = await edits(ana.page);
   expect(together).toBeGreaterThanOrEqual(5);
 
-  // 5. Ana walks ahead (jumping any step): Bob sees her ghost with her name over it.
+  // 5. Ana walks ahead (jumping any step), and Bob turns until he sees her ghost with her name over it.
   await anaView.focus();
   await ana.page.keyboard.down("KeyW");
   await ana.page.keyboard.down("Space");
   await ana.page.waitForTimeout(2000);
   await ana.page.keyboard.up("Space");
   await ana.page.keyboard.up("KeyW");
-  await expect(blocks(bob.page).locator(".name-tag")).toHaveText("Ana", { timeout: 30_000 });
-  await expect(blocks(bob.page).locator(".name-tag")).toBeVisible();
+  // Her name shows whenever she is anywhere in front of him. She may still be behind: each starts up to 3 blocks from
+  // the middle at random, and a tree or the pit she dug can stop her walk. Facing the other way, he sees her.
+  const nameTag = blocks(bob.page).locator(".name-tag");
+  await bobView.focus();
+  for (let step = 0; step < 40 && !(await nameTag.isVisible()); step++) {
+    await bob.page.keyboard.down("ArrowLeft");
+    await bob.page.waitForTimeout(300);
+    await bob.page.keyboard.up("ArrowLeft");
+    await bob.page.waitForTimeout(200);
+  }
+  await expect(nameTag).toBeVisible();
+  await expect(nameTag).toHaveText("Ana");
   await shot(bob, "02-bob-sees-ana");
   await shot(ana, "03-ana-building");
 
