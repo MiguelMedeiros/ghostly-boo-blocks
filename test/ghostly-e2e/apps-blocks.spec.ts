@@ -61,11 +61,14 @@ const SPOTS: [number, number][] = [[0.5, 0.8], [0.5, 0.72], [0.42, 0.78], [0.58,
 
 /**
  * Breaks (left) or places (right) a block: a person starts a few blocks from the middle at random, so the spot that
- * reaches a block differs; this tries spots (looking further down between rounds) until a cell changes.
+ * reaches a block differs; this tries spots (looking further down between rounds) until a cell changes. With the
+ * contact in, it first waits until both sides count the same cells: a contact's edit still on its way would otherwise
+ * arrive during a try and pass for this side's own.
  */
-async function build(page: Page, button: "left" | "right"): Promise<void> {
+async function build(page: Page, button: "left" | "right", contact?: Page): Promise<void> {
   const view = blocks(page).locator("canvas.view");
   const box = (await view.boundingBox())!;
+  if (contact) await expect.poll(async () => (await edits(page)) === (await edits(contact)), { timeout: 30_000 }).toBe(true);
   const before = await edits(page);
   for (let round = 0; round < 5; round++) {
     for (const [fx, fy] of SPOTS) {
@@ -155,13 +158,13 @@ test("two people build in one Boo Blocks world in their chat, and find it again 
   // 4. They build: each breaks and places, then both break at the same moment (Q, the middle of the view).
   const anaView = blocks(ana.page).locator("canvas.view");
   const bobView = blocks(bob.page).locator("canvas.view");
-  await build(ana.page, "left");
-  await build(bob.page, "left");
+  await build(ana.page, "left", bob.page);
+  await build(bob.page, "left", ana.page);
   await blocks(ana.page).locator(".hotbar .slot").nth(6).click();
   await blocks(bob.page).locator(".hotbar .slot").nth(4).click();
-  await build(ana.page, "right");
-  await build(bob.page, "right");
-  await build(ana.page, "right");
+  await build(ana.page, "right", bob.page);
+  await build(bob.page, "right", ana.page);
+  await build(ana.page, "right", bob.page);
   await Promise.all([anaView.press("KeyQ"), bobView.press("KeyQ")]);
   await expect.poll(async () => (await edits(bob.page)) === (await edits(ana.page)), { timeout: 30_000 }).toBe(true);
   await ana.page.waitForTimeout(1000);
