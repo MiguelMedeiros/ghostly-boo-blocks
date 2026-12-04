@@ -138,7 +138,14 @@ async function main(): Promise<void> {
     return;
   }
 
-  await core.open(context);
+  try {
+    await core.open(context);
+  } catch {
+    // The client refused reading the world (it did not answer, or its storage failed): nothing was started.
+    ui.fatal(strings.unreadable);
+    host.dataset.state = "unreadable";
+    return;
+  }
   if (core.newer) {
     ui.fatal(strings.newer);
     host.dataset.state = "newer";

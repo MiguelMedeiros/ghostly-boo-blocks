@@ -17,6 +17,8 @@ export interface Strings {
   loading: string;
   noWebgl: string;
   newer: string;
+  /** The client refused reading the world as the page opened. */
+  unreadable: string;
   incompatible: string;
   storageFull: string;
   worldFull: string;
@@ -69,6 +71,7 @@ export const en: Strings = {
   loading: "Loading the world…",
   noWebgl: "Boo Blocks needs WebGL 2 to draw its world, and this browser does not offer it here.",
   newer: "This world was made by a newer Boo Blocks. Update Boo Blocks to open it.",
+  unreadable: "Boo Blocks could not read the world. Close Boo Blocks and open it again.",
   incompatible: "Your contact has a newer Boo Blocks. Update Boo Blocks to build together.",
   storageFull: "This chat's storage for Boo Blocks is full: new changes are not being kept.",
   worldFull: "The world is full of changes: break or place blocks where you already built.",
@@ -149,6 +152,7 @@ export const pt: Strings = {
   loading: "Carregando o mundo…",
   noWebgl: "O Boo Blocks precisa de WebGL 2 para desenhar o mundo, e este navegador não oferece aqui.",
   newer: "Este mundo foi feito por um Boo Blocks mais novo. Atualize o Boo Blocks para abri-lo.",
+  unreadable: "O Boo Blocks não conseguiu ler o mundo. Feche o Boo Blocks e abra de novo.",
   incompatible: "Seu contato tem um Boo Blocks mais novo. Atualize o Boo Blocks para construírem juntos.",
   storageFull: "O espaço do Boo Blocks nesta conversa acabou: as mudanças novas não estão sendo guardadas.",
   worldFull: "O mundo está cheio de mudanças: quebre ou coloque blocos onde já construiu.",
