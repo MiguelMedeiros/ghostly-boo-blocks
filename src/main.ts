@@ -102,10 +102,12 @@ async function main(): Promise<void> {
     onIncompatible: () => ui?.notice(strings.incompatible, 8000),
   });
 
-  const context: MiniAppContext = await core.limiter.run(() => api.context());
-  const dark = context.theme ? context.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  // Null when the client refused it (it did not answer, or the broker went): the page then says so in the browser's
+  // language and theme, below.
+  const context: MiniAppContext | null = await core.limiter.run(() => api.context()).catch(() => null);
+  const dark = context?.theme ? context.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const language = stringsFor(context.locale ?? navigator.language);
+  const language = stringsFor(context?.locale ?? navigator.language);
   strings = language.strings;
   document.documentElement.lang = language.lang;
   document.title = strings.title;
@@ -129,6 +131,14 @@ async function main(): Promise<void> {
       sound.wake();
     },
   });
+
+  if (!context) {
+    // Nothing else was started: the session only listened, waiting for start().
+    core.session.stop();
+    ui.fatal(strings.unreadable);
+    host.dataset.state = "unreadable";
+    return;
+  }
 
   try {
     renderer = new Renderer(ui.canvas);
