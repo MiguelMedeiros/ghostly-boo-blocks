@@ -6,6 +6,8 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 - When the chat can't read the world as Boo Blocks opens (the client did not answer, or its storage failed), the page
   says so and asks to close Boo Blocks and open it again. Before, it showed "Loading the world…" for good.
+- The same when the chat does not answer Boo Blocks' first question as it opens (which chat, which language): the page
+  says it could not read the world, in the browser's language. Before, the page stayed blank for good.
 - Building together catches up on a slow link. The chat answers a frame it has no room for with "too fast", and Boo
   Blocks stopped there: the rest of a big world never reached the contact until one of you opened it again, and an
   edit whose frame was refused was lost the same way. It now asks again a moment later and sends what is missing.
