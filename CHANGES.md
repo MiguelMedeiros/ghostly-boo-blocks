@@ -4,6 +4,10 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- A page that cannot open (the world unreadable, no WebGL, or a world from a newer Boo Blocks) leaves only its
+  message. Before, the world's buttons stayed behind it, out of sight but reachable with Tab and read by a screen
+  reader, so ⋯, New world and its question could be pressed there and wrote a fresh world over the one the page
+  could not open.
 - When the chat can't read the world as Boo Blocks opens (the client did not answer, or its storage failed), the page
   says so and asks to close Boo Blocks and open it again. Before, it showed "Loading the world…" for good.
 - The same when the chat does not answer Boo Blocks' first question as it opens (which chat, which language): the page

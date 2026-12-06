@@ -309,7 +309,18 @@ export class Ui {
   }
 
   /** A message over everything, when the world cannot be shown. */
+  /**
+   * The page cannot open (the world unreadable, no WebGL, a newer world): only this message is left. The world's
+   * controls behind it go inert (out of the keyboard's reach) and hidden from a screen reader: New world pressed there
+   * would write a fresh world over the one the page could not open.
+   */
   fatal(text: string): void {
+    this.closeMenus();
+    this.status.textContent = "";
+    for (const child of this.root.children) {
+      child.setAttribute("inert", "");
+      child.setAttribute("aria-hidden", "true");
+    }
     const box = el("div", "fatal", text);
     box.setAttribute("role", "alert");
     this.root.append(box);
