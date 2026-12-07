@@ -291,6 +291,8 @@ async function main(): Promise<void> {
   const wheelSteps = createWheelStepper({ now: () => performance.now(), pageHeight: () => canvas.clientHeight });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
+    // Ctrl + wheel, or a pinch on a trackpad (it comes with ctrlKey), is a zoom, not a pick.
+    if (e.ctrlKey) return;
     const steps = wheelSteps(e);
     if (steps !== 0) choose(selected + steps);
   }, { passive: false });
@@ -298,6 +300,8 @@ async function main(): Promise<void> {
   const keys = new Set<string>();
   window.addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLButtonElement && (e.code === "Space" || e.code === "Enter")) return;
+    // Ctrl, Alt or ⌘ with a key is the browser's or the system's shortcut (Ctrl+F, Ctrl+E, ⌘+A), not a move.
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     sound.wake();
     if (e.code === "Escape") return ui!.closeMenus();
     if (ui!.menuOpen) return;
@@ -312,7 +316,11 @@ async function main(): Promise<void> {
     else if (e.code === "KeyQ") actByKey(false);
     else if (e.code === "KeyE") actByKey(true);
   });
-  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+    // A Mac sends no keyup for a key let go while ⌘ is down: letting go of ⌘ lets go of them all.
+    if (e.key === "Meta") keys.clear();
+  });
   window.addEventListener("blur", () => {
     keys.clear();
     for (const k of Object.keys(held) as (keyof typeof held)[]) held[k] = false;

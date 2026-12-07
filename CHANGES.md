@@ -4,6 +4,9 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- A key pressed with Ctrl, Alt or ⌘ is left to the browser and the system: Ctrl+F (find) no longer turns flying on,
+  Ctrl+E no longer places a block, and Ctrl with a digit no longer picks a slot, nor does Ctrl + wheel or a pinch on a
+  trackpad. On a Mac, a key let go while ⌘ is down no longer keeps the person walking.
 - When the chat can't read the world as Boo Blocks opens (the client did not answer, or its storage failed), the page
   says so and asks to close Boo Blocks and open it again. Before, it showed "Loading the world…" for good.
 - The same when the chat does not answer Boo Blocks' first question as it opens (which chat, which language): the page
