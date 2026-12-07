@@ -291,6 +291,8 @@ async function main(): Promise<void> {
   const wheelSteps = createWheelStepper({ now: () => performance.now(), pageHeight: () => canvas.clientHeight });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
+    // Ctrl + wheel, or a pinch on a trackpad (it comes with ctrlKey), is a zoom, not a pick.
+    if (e.ctrlKey) return;
     const steps = wheelSteps(e);
     if (steps !== 0) choose(selected + steps);
   }, { passive: false });

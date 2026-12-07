@@ -47,10 +47,18 @@ describe("keys with Ctrl, Alt or ⌘", () => {
         key("keyup", code, mods);
       }
     }
+    // A pinch on a trackpad comes as wheel events with ctrlKey, as Ctrl + wheel (the browser's zoom) does.
+    const canvas = host.querySelector("canvas")!;
+    for (const deltaY of [100, 100, -100]) {
+      const wheel = new WheelEvent("wheel", { deltaY, ctrlKey: true, bubbles: true, cancelable: true });
+      // happy-dom's WheelEvent is no MouseEvent and drops ctrlKey.
+      Object.defineProperty(wheel, "ctrlKey", { value: true });
+      canvas.dispatchEvent(wheel);
+    }
     // The page counts the changed cells once a second.
     await sleep(1100);
     expect.soft(host.dataset.edits, "no block broken or placed by a shortcut").toBe("0");
-    expect.soft(slots(), "no slot picked by a shortcut").toEqual(before.slots);
+    expect.soft(slots(), "no slot picked by a shortcut or a pinch").toEqual(before.slots);
     expect.soft(fly.className, "no flying by a shortcut").toBe(before.fly);
 
     const pose = async () => {
