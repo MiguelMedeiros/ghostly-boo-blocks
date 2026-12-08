@@ -4,6 +4,9 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- The world shows a ring in the accent colour when it has the keyboard, reached with Tab or Shift+Tab, so a keyboard
+  player sees that W A S D, Space and the arrows now move them rather than press a button. Before, the focus left
+  the buttons and showed nowhere. A click on the world takes the ring away; Tab brings it back.
 - A key pressed with Ctrl, Alt or ⌘ is left to the browser and the system: Ctrl+F (find) no longer turns flying on,
   Ctrl+E no longer places a block, and Ctrl with a digit no longer picks a slot, nor does Ctrl + wheel or a pinch on a
   trackpad. On a Mac, a key let go while ⌘ is down no longer keeps the person walking.

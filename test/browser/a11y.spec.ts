@@ -32,6 +32,34 @@ test("the built page has the world in a main landmark, and axe finds nothing in 
   await ana.close();
 });
 
+test("the world shows a ring while it has the keyboard from a key, and none once it is pressed with a pointer", async ({ browser }) => {
+  const chat = new Chat(browser);
+  const ana = await chat.open("ana", { inChat: false });
+  const view = ana.frame.locator("canvas.view");
+  const outline = () => view.evaluate((c) => getComputedStyle(c).outlineStyle);
+  const tabRound = async () => {
+    await ana.page.keyboard.press("Tab");
+    await expect(ana.frame.getByRole("button", { name: "How to play" })).toBeFocused();
+    await ana.page.keyboard.press("Shift+Tab");
+    await expect(view).toBeFocused();
+  };
+  // Given back by a click on Close: no ring.
+  await ana.frame.getByRole("button", { name: "Close" }).click();
+  await expect(view).toBeFocused();
+  await expect.poll(outline).toBe("none");
+  // Reached with Shift+Tab: the ring, in the accent.
+  await tabRound();
+  await expect.poll(outline).toBe("solid");
+  // A click on the world while it has the ring: gone, though the world keeps the keyboard.
+  await view.click({ position: { x: 120, y: 300 } });
+  await expect(view).toBeFocused();
+  await expect.poll(outline).toBe("none");
+  // Tabbed to again: back.
+  await tabRound();
+  await expect.poll(outline).toBe("solid");
+  await ana.close();
+});
+
 test("on a phone, Fly and place mode switched on still read", async ({ browser }) => {
   const chat = new Chat(browser);
   const ana = await chat.open("ana", { inChat: false, viewport: { width: 375, height: 667 }, touch: true });

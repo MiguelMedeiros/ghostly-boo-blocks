@@ -71,6 +71,10 @@ export class Ui {
     this.canvas.setAttribute("role", "application");
     this.canvas.setAttribute("aria-roledescription", s.worldRole);
     this.canvas.setAttribute("aria-label", s.worldLabel);
+    // Its focus ring goes at a press on it: the browser keeps the ring a focus by key (or the page's own, as it opens)
+    // gave it, even after a click. Focused again (by Tab, or given back after Escape), it shows the ring as the browser says.
+    this.canvas.addEventListener("pointerdown", () => this.canvas.classList.add("pressed"));
+    this.canvas.addEventListener("focus", () => this.canvas.classList.remove("pressed"));
     host.append(this.canvas);
     host.append(el("div", "crosshair"));
     this.labels = el("div", "labels");
