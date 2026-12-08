@@ -364,6 +364,8 @@ async function main(): Promise<void> {
   let lastScene = "";
   let shownEdits = world.edits.size;
   let stepAt = 0;
+  // The system's reduce-motion setting, read at each frame (it can change while the page is open).
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -396,7 +398,8 @@ async function main(): Promise<void> {
       let turn = ghost.targetYaw - ghost.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       ghost.yaw += turn * k;
-      const bob = 0.12 + Math.sin(now / 400) * 0.06;
+      // The ghost floats, bobbing gently; with reduced motion it floats still (and a still scene is not drawn again).
+      const bob = 0.12 + (reducedMotion.matches ? 0 : Math.sin(now / 400) * 0.06);
       // A ghost right where the camera is would fill the screen: it shows once it is a step away.
       const near = Math.hypot(ghost.at[0] - eye[0], ghost.at[1] + 1 - eye[1], ghost.at[2] - eye[2]) < 1.2;
       if (!near) ghosts.push({ at: [ghost.at[0], ghost.at[1] + bob, ghost.at[2]], yaw: ghost.yaw, tint: ghost.tint });
