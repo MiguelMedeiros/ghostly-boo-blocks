@@ -54,6 +54,12 @@ test("the world shows a ring while it has the keyboard from a key, and none once
   await view.click({ position: { x: 120, y: 300 } });
   await expect(view).toBeFocused();
   await expect.poll(outline).toBe("none");
+  // Clicked from a button reached with Tab: the world takes the keyboard, with no ring.
+  await ana.page.keyboard.press("Tab");
+  await expect(ana.frame.getByRole("button", { name: "How to play" })).toBeFocused();
+  await view.click({ position: { x: 120, y: 300 } });
+  await expect(view).toBeFocused();
+  await expect.poll(outline).toBe("none");
   // Tabbed to again: back.
   await tabRound();
   await expect.poll(outline).toBe("solid");
