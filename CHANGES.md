@@ -4,6 +4,9 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- The world shows a ring in the accent colour when it has the keyboard, reached with Tab or Shift+Tab, so a keyboard
+  player sees that W A S D, Space and the arrows now move them rather than press a button. Before, the focus left
+  the buttons and showed nowhere. A click on the world takes the ring away; Tab brings it back.
 - With the system's reduce-motion setting on, the contact's ghost floats still instead of bobbing up and down for as
   long as it is in view, and a world where nobody moves is no longer drawn again at every frame because of it.
 - A key pressed with Ctrl, Alt or ⌘ is left to the browser and the system: Ctrl+F (find) no longer turns flying on,
