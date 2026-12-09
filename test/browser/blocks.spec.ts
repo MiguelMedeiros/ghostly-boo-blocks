@@ -424,3 +424,21 @@ test("a dialog stands above the touch buttons, so they don't move the person beh
   expect(buttons, "touch buttons above the open help").toBe(0);
   await phone.close();
 });
+
+test("the newer-world screen stands above a dialog opened while the world loads, so it keeps that world", async ({ browser }) => {
+  const chat = new Chat(browser);
+  // A world made by a later Boo Blocks (a generator this one lacks).
+  const world = JSON.stringify({ v: 1, w: [2, 7, 3] });
+  const ana = await chat.open("ana", { storage: new Map([["world", world]]) });
+  expect(await appData(ana, "state")).toBe("newer");
+  // The menu is there from the start, so New world can be asked while the world is still being read.
+  await ana.frame.evaluate(() => {
+    document.querySelector<HTMLElement>('button[aria-label="Menu"]')!.click();
+    [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "New world")!.click();
+  });
+  const start = ana.frame.getByRole("button", { name: "Start a new world" });
+  await start.click({ force: true }); // where the button is: the newer-world screen takes the click
+  await ana.page.waitForTimeout(300);
+  expect(ana.storage.get("world")).toBe(world);
+  await ana.close();
+});
