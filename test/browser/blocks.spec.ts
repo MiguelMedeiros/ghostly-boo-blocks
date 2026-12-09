@@ -381,3 +381,64 @@ test("fits a phone: touch buttons, a hotbar that scrolls within the screen, tap 
   await ana.page.screenshot({ path: test.info().outputPath("phone.png") });
   await ana.close();
 });
+
+/** What a click at the middle of each button of the open dialog lands on, and what a hotbar slot gets. */
+const dialogHits = (side: Side) =>
+  side.frame.evaluate(() => {
+    const sheet = [...document.querySelectorAll<HTMLElement>(".sheet")].find((s) => !s.hidden)!;
+    const at = (node: Element) => {
+      node.scrollIntoView({ block: "nearest" }); // the card scrolls when the window is shorter than it
+      const r = node.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    };
+    const buttons = [...sheet.querySelectorAll("button")].map((b) => `${b.textContent}: ${at(b) === b ? "itself" : at(b)?.className}`);
+    return { buttons, slot: sheet.contains(at(document.querySelector(".hotbar .slot")!)) ? "dialog" : "slot" };
+  });
+
+test("a dialog stands above the hotbar, so its buttons take a click in a short window", async ({ browser }) => {
+  const chat = new Chat(browser);
+  // A short window: a phone on its side, or the app in a small window on a computer.
+  const ana = await chat.open("ana", { viewport: { width: 480, height: 360 } });
+  await expect(ana.frame.getByRole("button", { name: "Close" })).toBeVisible();
+  expect(await dialogHits(ana)).toEqual({ buttons: ["Close: itself"], slot: "dialog" });
+  await ana.frame.getByRole("button", { name: "Close" }).click();
+  await ana.frame.getByRole("button", { name: "Menu" }).click();
+  await ana.frame.getByRole("button", { name: "New world", exact: true }).click();
+  expect(await dialogHits(ana)).toEqual({ buttons: ["Cancel: itself", "Start a new world: itself"], slot: "dialog" });
+  await ana.close();
+});
+
+test("a dialog stands above the touch buttons, so they don't move the person behind it", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "touch emulation: Chromium");
+  const chat = new Chat(browser);
+  // A small phone upright: the ▲ button overlapped the top of the help's Close.
+  const phone = await chat.open("bob", { viewport: { width: 320, height: 568 }, touch: true });
+  expect(await dialogHits(phone)).toEqual({ buttons: ["Close: itself"], slot: "dialog" });
+  const buttons = await phone.frame.evaluate(() => {
+    const sheet = [...document.querySelectorAll<HTMLElement>(".sheet")].find((s) => !s.hidden)!;
+    return [...document.querySelectorAll(".touch button")].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return sheet.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) === false;
+    }).length;
+  });
+  expect(buttons, "touch buttons above the open help").toBe(0);
+  await phone.close();
+});
+
+test("the newer-world screen stands above a dialog opened while the world loads, so it keeps that world", async ({ browser }) => {
+  const chat = new Chat(browser);
+  // A world made by a later Boo Blocks (a generator this one lacks).
+  const world = JSON.stringify({ v: 1, w: [2, 7, 3] });
+  const ana = await chat.open("ana", { storage: new Map([["world", world]]) });
+  expect(await appData(ana, "state")).toBe("newer");
+  // The menu is there from the start, so New world can be asked while the world is still being read.
+  await ana.frame.evaluate(() => {
+    document.querySelector<HTMLElement>('button[aria-label="Menu"]')!.click();
+    [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "New world")!.click();
+  });
+  const start = ana.frame.getByRole("button", { name: "Start a new world" });
+  await start.click({ force: true }); // where the button is: the newer-world screen takes the click
+  await ana.page.waitForTimeout(300);
+  expect(ana.storage.get("world")).toBe(world);
+  await ana.close();
+});
