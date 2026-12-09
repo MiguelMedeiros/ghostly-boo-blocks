@@ -48,6 +48,14 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     await expect(toast).toHaveText("Maximiliana Fernanda Albuquerque chegou");
     expect.soft(overlap(await drawnBox(toast), await drawnBox(menu)), "notice over the open menu").toBe(0);
     expect.soft(overlap(await drawnBox(toast), await drawnBox(status)), "notice over the status line, menu open").toBe(0);
+    // Unseen, yet still read out: hidden with visibility or display, it would leave the accessibility tree.
+    await expect(ana.frame.getByRole("status").filter({ hasText: "Maximiliana Fernanda Albuquerque chegou" })).toHaveCount(1);
+
+    // The menu closed while the notice still lasts: it shows again. Read in one go, as its time may run out meanwhile.
+    await ana.frame.getByRole("button", { name: "Menu" }).tap();
+    await expect(menu).toBeHidden();
+    const after = await toast.evaluate((el) => ({ text: el.textContent, opacity: getComputedStyle(el).opacity }));
+    if (after.text) expect.soft(after.opacity, "notice drawn again once the menu closes").not.toBe("0");
     await bob.close();
     await ana.close();
   });
