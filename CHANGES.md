@@ -4,6 +4,8 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- On a phone, a notice ("Bob is here") no longer covers the open menu (⋯): it waits unseen until the menu closes. The
+  status line stays on one line and ends in "…" when the contact's name is long, so it no longer runs under the notice.
 - The world shows a ring in the accent colour when it has the keyboard, reached with Tab or Shift+Tab, so a keyboard
   player sees that W A S D, Space and the arrows now move them rather than press a button. Before, the focus left
   the buttons and showed nowhere. A click on the world takes the ring away; Tab brings it back.
