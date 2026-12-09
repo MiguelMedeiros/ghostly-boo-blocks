@@ -18,6 +18,7 @@ import type { MiniAppJson } from "./vendor/miniApp.ts";
 import { decodePage, decodeSection, RECORDS_PER_FRAME } from "./codec.ts";
 import { SECTION_COUNT, type WorldId } from "./world.ts";
 import { SIZE_X, SIZE_Y, SIZE_Z } from "./terrain.ts";
+import { wrapAngle } from "./render/math.ts";
 
 export const PROTOCOL = 1;
 /** A name as shown over the contact's head: at most this many characters. */
@@ -64,11 +65,17 @@ function worldOf(v: unknown): WorldId | null {
   return idOf(v as WorldTag);
 }
 
-/** A name as sent by a contact: control and formatting characters out, spaces folded, cut to NAME_CHARS. */
+/**
+ * A name as sent by a contact: NFC, then no character of Unicode's "Other" classes (controls, formatting, a lone
+ * surrogate, private use, unassigned), no line or paragraph separator and no blank that is not a space (the Hangul
+ * fillers, the Braille blank, the object replacement character), spaces folded, cut to NAME_CHARS. None when no
+ * letter, digit, punctuation or symbol is left: a name nobody could see, so the tag says "your contact" instead.
+ */
 export function cleanName(name: unknown): string | undefined {
   if (typeof name !== "string") return undefined;
-  const clean = [...name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, NAME_CHARS).join("").trim();
-  return clean || undefined;
+  const clean = name.normalize("NFC").replace(/[\p{C}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0\u2800\ufffc]/gu, "").replace(/\s+/g, " ").trim();
+  const cut = [...clean].slice(0, NAME_CHARS).join("").trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(cut) ? cut : undefined;
 }
 
 function poseOf(v: unknown): Pose | null {
@@ -76,8 +83,9 @@ function poseOf(v: unknown): Pose | null {
   const [x, y, z, yaw, pitch] = v as Pose;
   const margin = 4;
   if (x < -margin || z < -margin || x > SIZE_X + margin || z > SIZE_Z + margin || y < -margin || y > SIZE_Y + 32) return null;
-  if (Math.abs(yaw) > 1000 || Math.abs(pitch) > 2) return null;
-  return [x, y, z, yaw, pitch];
+  if (Math.abs(pitch) > 2) return null;
+  // Whole turns face the same way: Boo Blocks 1.0.1 and earlier sent the yaw as it added up, past any bound.
+  return [x, y, z, wrapAngle(yaw), pitch];
 }
 
 /** A frame from the contact, checked; null for anything malformed. */

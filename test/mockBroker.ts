@@ -8,6 +8,9 @@
 import { MINI_APP_LIMITS, type MiniAppApi, type MiniAppContext, type MiniAppJson, type MiniAppPeerEvent } from "../src/vendor/miniApp.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
+/** What one stored key takes of the scope, as the client counts it: the row, the key's bytes several times over, the value. */
+const rowBytes = (key: string, text: string) =>
+  MINI_APP_LIMITS.storageRowBytes + MINI_APP_LIMITS.storageKeyTimes * bytes(key) + bytes(text);
 
 /** Strict JSON, as the client's broker takes it. */
 export function strictJson(value: unknown): boolean {
@@ -33,10 +36,16 @@ export class MockBroker implements MiniAppApi {
   requests = 0;
   /** Milliseconds a frame takes to arrive. */
   latency = 0;
-  /** Return true to refuse a frame with "offline" while the contact is still there (a full channel). */
+  /** Return true to refuse a frame while the contact is still there (a full channel), with `noRoomCode`. */
   noRoom: (value: MiniAppJson) => boolean = () => false;
+  /** What a full channel answers: the client says `too-fast`; an older one said `offline`. */
+  noRoomCode: "offline" | "too-fast" = "offline";
   /** Return true to lose a frame on its way (as when the session drops). */
   drop: (value: MiniAppJson) => boolean = () => false;
+  /** Return true to never answer a storage write and not apply it: the page went (a reload) before it was made. */
+  hang: (op: "set" | "delete", key: string) => boolean = () => false;
+  /** Return an error code to refuse a storage write with it (a broker or disk failure). */
+  fail: (op: "set" | "delete", key: string) => string | null = () => null;
   displayName: string | undefined;
   /** The storage scope's room (5 MiB unless a test makes it smaller). */
   storageBytes: number = MINI_APP_LIMITS.storageScopeBytes;
@@ -66,7 +75,7 @@ export class MockBroker implements MiniAppApi {
   /** Bytes the scope holds, as the broker counts them. */
   usedBytes(skip?: string): number {
     let total = 0;
-    for (const [k, v] of this.stored) if (k !== skip) total += bytes(k) + bytes(v) + MINI_APP_LIMITS.storageRowBytes;
+    for (const [k, v] of this.stored) if (k !== skip) total += rowBytes(k, v);
     return total;
   }
 
@@ -92,17 +101,23 @@ export class MockBroker implements MiniAppApi {
     set: async (key: string, value: MiniAppJson): Promise<void> => {
       const busy = this.count();
       if (busy) return refuse(busy);
+      if (this.hang("set", key)) return new Promise<void>(() => {});
+      const failure = this.fail("set", key);
+      if (failure) return refuse(failure);
       if (!key || bytes(key) > MINI_APP_LIMITS.storageKeyBytes) return refuse("bad-key");
       if (!strictJson(value)) return refuse("bad-request");
       const text = JSON.stringify(value);
       if (bytes(text) > MINI_APP_LIMITS.storageValueBytes) return refuse("too-large");
-      const after = this.usedBytes(key) + bytes(key) + bytes(text) + MINI_APP_LIMITS.storageRowBytes;
+      const after = this.usedBytes(key) + rowBytes(key, text);
       if (after > this.storageBytes && after > this.usedBytes()) return refuse("full");
       this.stored.set(key, text);
     },
     delete: async (key: string): Promise<void> => {
       const busy = this.count();
       if (busy) return refuse(busy);
+      if (this.hang("delete", key)) return new Promise<void>(() => {});
+      const failure = this.fail("delete", key);
+      if (failure) return refuse(failure);
       this.stored.delete(key);
     },
     keys: async (): Promise<string[]> => {
@@ -118,7 +133,8 @@ export class MockBroker implements MiniAppApi {
       if (busy) return refuse(busy);
       if (!this.inChat) return refuse("not-allowed");
       if (!this.isOpen) return refuse("not-open");
-      if (!this.online || this.noRoom(value)) return refuse("offline");
+      if (!this.online) return refuse("offline");
+      if (this.noRoom(value)) return refuse(this.noRoomCode);
       const peer = this.peer;
       if (!peer?.isOpen) return refuse("peer-closed");
       if (!strictJson(value)) return refuse("bad-request");

@@ -11,12 +11,13 @@ import { Core } from "./core.ts";
 import { Player, EYE } from "./player.ts";
 import { raycast, type Hit } from "./raycast.ts";
 import { FOV, ghostInView, Renderer, type Ghost } from "./render/renderer.ts";
-import { project, rayThrough, type Vec3 } from "./render/math.ts";
+import { project, rayThrough, wrapAngle, type Vec3 } from "./render/math.ts";
 import { Sound } from "./sound.ts";
 import { stringsFor } from "./strings.ts";
 import type { Contact } from "./sync.ts";
 import { inWorld, SIZE_X, SIZE_Y, SIZE_Z, spawnPoint } from "./terrain.ts";
 import { Ui } from "./ui.ts";
+import { createWheelStepper } from "./wheel.ts";
 import "./style.css";
 
 /** Where the person stood, kept per chat so they come back to it. */
@@ -101,10 +102,12 @@ async function main(): Promise<void> {
     onIncompatible: () => ui?.notice(strings.incompatible, 8000),
   });
 
-  const context: MiniAppContext = await core.limiter.run(() => api.context());
-  const dark = context.theme ? context.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  // Null when the client refused it (it did not answer, or the broker went): the page then says so in the browser's
+  // language and theme, below.
+  const context: MiniAppContext | null = await core.limiter.run(() => api.context()).catch(() => null);
+  const dark = context?.theme ? context.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const language = stringsFor(context.locale ?? navigator.language);
+  const language = stringsFor(context?.locale ?? navigator.language);
   strings = language.strings;
   document.documentElement.lang = language.lang;
   document.title = strings.title;
@@ -129,6 +132,14 @@ async function main(): Promise<void> {
     },
   });
 
+  if (!context) {
+    // Nothing else was started: the session only listened, waiting for start().
+    core.session.stop();
+    ui.fatal(strings.unreadable);
+    host.dataset.state = "unreadable";
+    return;
+  }
+
   try {
     renderer = new Renderer(ui.canvas);
   } catch {
@@ -137,7 +148,14 @@ async function main(): Promise<void> {
     return;
   }
 
-  await core.open(context);
+  try {
+    await core.open(context);
+  } catch {
+    // The client refused reading the world (it did not answer, or its storage failed): nothing was started.
+    ui.fatal(strings.unreadable);
+    host.dataset.state = "unreadable";
+    return;
+  }
   if (core.newer) {
     ui.fatal(strings.newer);
     host.dataset.state = "newer";
@@ -153,7 +171,7 @@ async function main(): Promise<void> {
   if (Array.isArray(saved) && saved.length === 6 && saved.every((n) => typeof n === "number" && Number.isFinite(n))) {
     const [x, y, z, yaw, pitch, flying] = saved as number[];
     if (x >= 0 && z >= 0 && x <= SIZE_X && z <= SIZE_Z && y >= 0 && y <= SIZE_Y + 20) {
-      Object.assign(player, { x, y, z, yaw, pitch: Math.max(-1.55, Math.min(1.55, pitch)), flying: flying === 1 });
+      Object.assign(player, { x, y, z, yaw: wrapAngle(yaw), pitch: Math.max(-1.55, Math.min(1.55, pitch)), flying: flying === 1 });
     }
   } else {
     // The first time in this chat: how to play. Where the person stands is kept from now on, so it shows once.
@@ -195,24 +213,33 @@ async function main(): Promise<void> {
     return raycast(world, [player!.x, player!.y + EYE, player!.z], dir);
   }
 
-  function act(place: boolean, at: [number, number] | null): void {
+  /** Breaks or places a block. Returns what to say when nothing happened and the person should hear why, else null. */
+  function act(place: boolean, at: [number, number] | null): string | null {
     sound.wake();
     const hit = target(at);
-    if (!hit) return;
+    if (!hit) return place ? strings.nothingToPlace : strings.nothingToBreak;
     if (place) {
       const [x, y, z] = hit.before;
       const block = PALETTE[selected];
-      if (!inWorld(x, y, z)) return;
-      if (BLOCKS[block]?.solid && player!.overlaps(x, y, z)) return;
-      if (ghost && BLOCKS[block]?.solid && Math.abs(ghost.at[0] - (x + 0.5)) < 0.7 && Math.abs(ghost.at[2] - (z + 0.5)) < 0.7 && y >= Math.floor(ghost.at[1]) && y < ghost.at[1] + 1.5) return;
+      if (!inWorld(x, y, z)) return strings.nothingToPlace;
+      if (BLOCKS[block]?.solid && player!.overlaps(x, y, z)) return strings.noRoomYou;
+      if (ghost && BLOCKS[block]?.solid && Math.abs(ghost.at[0] - (x + 0.5)) < 0.7 && Math.abs(ghost.at[2] - (z + 0.5)) < 0.7 && y >= Math.floor(ghost.at[1]) && y < ghost.at[1] + 1.5) return strings.noRoomContact(contactName(core.session.contact));
       if (core.place(x, y, z, block)) sound.place(BLOCKS[block]!.sound);
       else if (world.full) ui!.notice(strings.worldFull);
     } else {
       const [x, y, z] = hit.cell;
       const block = world.get(x, y, z);
-      if (BLOCKS[block]?.fixed) return;
+      if (BLOCKS[block]?.fixed) return strings.cannotBreak;
       if (core.place(x, y, z, AIR)) sound.breakBlock(BLOCKS[block]?.sound ?? "stone");
+      else if (world.full) ui!.notice(strings.worldFull);
     }
+    return null;
+  }
+
+  /** Q and E: the same as a click at the centre, and a word when nothing happened (the world shows no cursor to them). */
+  function actByKey(place: boolean): void {
+    const miss = act(place, null);
+    if (miss) ui!.hint(miss);
   }
 
   // Pointer: drag to look; a click (or a tap) that did not drag acts.
@@ -241,7 +268,7 @@ async function main(): Promise<void> {
     if (!p.moved && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > 6) p.moved = true;
     if (p.moved && [...pointers.keys()][0] === e.pointerId) {
       const k = p.type === "mouse" ? LOOK : LOOK * 1.4;
-      player!.yaw -= dx * k;
+      player!.yaw = wrapAngle(player!.yaw - dx * k);
       player!.pitch = Math.max(-1.55, Math.min(1.55, player!.pitch - dy * k));
     }
   });
@@ -260,14 +287,21 @@ async function main(): Promise<void> {
   canvas.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "mouse") aim = null;
   });
+  // A slot per notch, a few per trackpad swipe, and Shift + wheel (sideways) the same way as without: see wheel.ts.
+  const wheelSteps = createWheelStepper({ now: () => performance.now(), pageHeight: () => canvas.clientHeight });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
-    choose(selected + (e.deltaY > 0 ? 1 : -1));
+    // Ctrl + wheel, or a pinch on a trackpad (it comes with ctrlKey), is a zoom, not a pick.
+    if (e.ctrlKey) return;
+    const steps = wheelSteps(e);
+    if (steps !== 0) choose(selected + steps);
   }, { passive: false });
 
   const keys = new Set<string>();
   window.addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLButtonElement && (e.code === "Space" || e.code === "Enter")) return;
+    // Ctrl, Alt or ⌘ with a key is the browser's or the system's shortcut (Ctrl+F, Ctrl+E, ⌘+A), not a move.
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     sound.wake();
     if (e.code === "Escape") return ui!.closeMenus();
     if (ui!.menuOpen) return;
@@ -279,10 +313,14 @@ async function main(): Promise<void> {
     else if (e.code === "Minus") choose(10);
     else if (e.code === "Equal") choose(11);
     else if (e.code === "KeyF") toggleFly();
-    else if (e.code === "KeyQ") act(false, null);
-    else if (e.code === "KeyE") act(true, null);
+    else if (e.code === "KeyQ") actByKey(false);
+    else if (e.code === "KeyE") actByKey(true);
   });
-  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+    // A Mac sends no keyup for a key let go while ⌘ is down: letting go of ⌘ lets go of them all.
+    if (e.key === "Meta") keys.clear();
+  });
   window.addEventListener("blur", () => {
     keys.clear();
     for (const k of Object.keys(held) as (keyof typeof held)[]) held[k] = false;
@@ -326,6 +364,8 @@ async function main(): Promise<void> {
   let lastScene = "";
   let shownEdits = world.edits.size;
   let stepAt = 0;
+  // The system's reduce-motion setting, read at each frame (it can change while the page is open).
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -333,6 +373,7 @@ async function main(): Promise<void> {
     const down = (...codes: string[]) => codes.some((c) => keys.has(c));
     if (down("ArrowLeft")) p.yaw += TURN * dt;
     if (down("ArrowRight")) p.yaw -= TURN * dt;
+    p.yaw = wrapAngle(p.yaw);
     if (down("ArrowUp")) p.pitch = Math.min(1.55, p.pitch + TURN * 0.6 * dt);
     if (down("ArrowDown")) p.pitch = Math.max(-1.55, p.pitch - TURN * 0.6 * dt);
     const forward = (down("KeyW") || held.forward ? 1 : 0) - (down("KeyS") || held.back ? 1 : 0);
@@ -357,7 +398,8 @@ async function main(): Promise<void> {
       let turn = ghost.targetYaw - ghost.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       ghost.yaw += turn * k;
-      const bob = 0.12 + Math.sin(now / 400) * 0.06;
+      // The ghost floats, bobbing gently; with reduced motion it floats still (and a still scene is not drawn again).
+      const bob = 0.12 + (reducedMotion.matches ? 0 : Math.sin(now / 400) * 0.06);
       // A ghost right where the camera is would fill the screen: it shows once it is a step away.
       const near = Math.hypot(ghost.at[0] - eye[0], ghost.at[1] + 1 - eye[1], ghost.at[2] - eye[2]) < 1.2;
       if (!near) ghosts.push({ at: [ghost.at[0], ghost.at[1] + bob, ghost.at[2]], yaw: ghost.yaw, tint: ghost.tint });

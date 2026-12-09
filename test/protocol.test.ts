@@ -14,6 +14,15 @@ describe("protocol", () => {
     expect(parseFrame({ t: "tick", w, extra: true })).toMatchObject({ t: "tick", edits: [] });
   });
 
+  it("reads a yaw of any number of whole turns as the same direction", () => {
+    const frame = parseFrame({ t: "tick", w, p: [1, 2, 3, -200 * 2 * Math.PI - 0.5, 0.25], e: encodePage([[70, stampOf(4, 1)]]) });
+    expect(frame).toMatchObject({ t: "tick", edits: [[70, stampOf(4, 1)]] });
+    const pose = (frame as { pose: number[] }).pose;
+    expect(pose.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(pose[3]).toBeCloseTo(-0.5, 9);
+    expect(pose[4]).toBe(0.25);
+  });
+
   it("drops what a hostile or broken contact might send", () => {
     const bad: unknown[] = [
       null, 5, "hello", [], { t: "nope" },
@@ -39,5 +48,13 @@ describe("protocol", () => {
     expect(cleanName("x".repeat(40))).toBe("x".repeat(32));
     expect(cleanName("​")).toBeUndefined();
     expect(cleanName(42)).toBeUndefined();
+  });
+
+  it("takes a name of blank-looking characters as no name, so the tag says your contact", () => {
+    // Hangul fillers, the Braille blank, the object replacement character, private use, a lone surrogate: nothing to see.
+    for (const blank of ["\u3164", "\u115f\u1160", "\uffa0", "\u2800\u2800", "\ufffc", "\ue000", "\ud800"]) expect(cleanName(blank)).toBeUndefined();
+    expect(cleanName("Ana\u3164Maria")).toBe("AnaMaria");
+    expect(cleanName("Ana \u2800")).toBe("Ana");
+    expect(cleanName("👻 Boo")).toBe("👻 Boo");
   });
 });
