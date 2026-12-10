@@ -175,8 +175,9 @@ async function main(): Promise<void> {
       Object.assign(player, { x, y, z, yaw: wrapAngle(yaw), pitch: Math.max(-1.55, Math.min(1.55, pitch)), flying: flying === 1 });
     }
   } else {
-    // The first time in this chat: how to play. Where the person stands is kept from now on, so it shows once.
-    ui.showHelp(true);
+    // The first time in this chat: how to play. Where the person stands is kept from now on, so it shows once. Not over
+    // the menu or a dialog the person opened while the world loaded: the help would hide the buttons that have the keyboard.
+    if (!ui.menuOpen) ui.showHelp(true);
     firstTime = true;
   }
   player.unstick(world);
@@ -197,6 +198,8 @@ async function main(): Promise<void> {
   choose(0);
 
   function toggleFly(): void {
+    // Fly pressed on a touch screen while the world is still being read: there is no one to fly yet.
+    if (!player) return;
     player!.flying = !player!.flying;
     player!.vy = 0;
     ui!.setFlying(player!.flying);
@@ -304,7 +307,8 @@ async function main(): Promise<void> {
     // Ctrl, Alt or ⌘ with a key is the browser's or the system's shortcut (Ctrl+F, Ctrl+E, ⌘+A), not a move.
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     sound.wake();
-    if (e.code === "Escape") return ui!.closeMenus();
+    // The menu and the dialogs close in Ui's own listener.
+    if (e.code === "Escape") return;
     if (ui!.menuOpen) return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     keys.add(e.code);
@@ -420,7 +424,8 @@ async function main(): Promise<void> {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  canvas.focus();
+  // The world takes the keyboard, unless the person put it on a control while the world loaded (a dialog, ⋯, a slot).
+  if (!document.activeElement || document.activeElement === document.body) canvas.focus();
 }
 
 void main();
