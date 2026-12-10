@@ -66,6 +66,10 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
   made by a newer Boo Blocks, or can't be read, nothing is started and the stored world is kept, and the page says
   why. Before, the new world was written at once over the stored one, so a newer world was lost and its message never
   showed. A world that opens normally is then replaced by the new one, as asked.
+- While the world is loading, Escape closes How to play, the ⋯ menu and the New world question, as it does once the
+  world is open. A dialog still open when the world opens keeps the keyboard, and the first-time help no longer opens
+  over it. Before, the world took the keyboard behind the open dialog, so Tab went on to the buttons behind it. Fly
+  pressed on a touch screen while the world loads no longer throws an error.
 - The wheel picks blocks a notch at a time on a trackpad too. Before, every wheel event moved one slot, so a short
   two-finger swipe went round the whole hotbar; now a slot goes by per 50 px of scroll, at most one per event, and
   the first event after a pause moves one slot at once, so a small Mac mouse notch still answers. A sideways scroll

@@ -502,3 +502,57 @@ test("Start a new world clicked while a newer world is being read keeps that wor
   expect(ana.storage.get("world")).toBe(stored);
   await ana.close();
 });
+
+test("while the world loads, Escape closes its dialogs, and a dialog still open when the world opens keeps the keyboard", async ({ browser }) => {
+  const chat = new Chat(browser);
+  let answer!: () => void;
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  // A first open (no place kept yet), and the world's read waits: a slow client.
+  const opening = chat.open("ana", { inChat: false, hold: { key: "world", until } });
+  await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+  const page = chat.sides.get("ana")!.page;
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  const help = frame.getByRole("dialog", { name: "How to play" });
+  const confirm = frame.getByRole("dialog", { name: "New world" });
+  await frame.getByRole("button", { name: "How to play" }).click();
+  await expect(help.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await frame.getByRole("button", { name: "Menu" }).click();
+  await frame.getByRole("button", { name: "New world", exact: true }).click();
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+
+  // Asked again, and left open while the world opens: the question keeps the keyboard, and no help comes over it.
+  await frame.getByRole("button", { name: "Menu" }).click();
+  await frame.getByRole("button", { name: "New world", exact: true }).click();
+  answer();
+  const ana = await opening;
+  test.skip(!(await drawing(ana)), "no WebGL 2 in this browser here");
+  await page.waitForTimeout(300);
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(help).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(frame.locator("canvas.view")).toBeFocused();
+  await ana.close();
+});
+
+test("Fly pressed on a touch screen while the world loads throws nothing", async ({ browser }) => {
+  const chat = new Chat(browser);
+  let answer!: () => void;
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  const opening = chat.open("ana", { inChat: false, touch: true, viewport: { width: 390, height: 700 }, hold: { key: "world", until } });
+  await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+  const page = chat.sides.get("ana")!.page;
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  await frame.getByRole("button", { name: "Fly", exact: true }).tap();
+  answer();
+  const ana = await opening;
+  await page.waitForTimeout(300);
+  expect(errors).toEqual([]);
+  await ana.close();
+});
