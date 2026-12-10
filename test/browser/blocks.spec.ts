@@ -442,3 +442,39 @@ test("the newer-world screen stands above a dialog opened while the world loads,
   expect(ana.storage.get("world")).toBe(world);
   await ana.close();
 });
+
+for (const [state, world, refusal] of [
+  ["newer", { v: 1, w: [2, 7, 3] }, undefined],
+  ["unreadable", { v: 1, w: [1, 7, 3] }, "failed"],
+] as const) {
+  test(`a New world question asked while the world loads takes no key once the page says "${state}", so it keeps that world`, async ({ browser }) => {
+    const chat = new Chat(browser);
+    const stored = JSON.stringify(world);
+    let answer!: (refusal: string | void) => void;
+    const until = new Promise<string | void>((resolve) => (answer = resolve));
+    // The world's read waits (a slow client), and the person asks for a new world from the menu meanwhile.
+    const opening = chat.open("ana", { storage: new Map([["world", stored]]), hold: { key: "world", until } });
+    await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+    const page = chat.sides.get("ana")!.page;
+    const frame = page.frames().find((f) => f !== page.mainFrame())!;
+    await frame.getByRole("button", { name: "Menu" }).click();
+    await frame.getByRole("button", { name: "New world", exact: true }).click();
+    await expect(frame.getByRole("button", { name: "Cancel" })).toBeFocused();
+    answer(refusal);
+    const ana = await opening;
+    expect(await appData(ana, "state")).toBe(state);
+    // What a keyboard can still do: go round the question's buttons and press one.
+    for (const key of ["Tab", "Enter", "Shift+Tab", "Enter", "Space"]) await page.keyboard.press(key);
+    await page.waitForTimeout(300);
+    expect(ana.storage.get("world")).toBe(stored);
+    expect(await frame.evaluate(() => Boolean(document.activeElement?.closest(".sheet")))).toBe(false);
+    // Nor can Tab reach ⋯ and ask again: nothing behind the message takes the keyboard.
+    const reached = new Set<string>();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      reached.add(await frame.evaluate(() => (document.activeElement === document.body ? "" : (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? ""))));
+    }
+    expect([...reached].filter(Boolean)).toEqual([]);
+    await ana.close();
+  });
+}

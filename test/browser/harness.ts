@@ -93,7 +93,11 @@ export class Chat {
     return [...this.sides.values()].find((s) => s.name !== name);
   }
 
-  async open(name: string, options: { inChat?: boolean; displayName?: string; locale?: string; viewport?: { width: number; height: number }; storage?: Map<string, string>; touch?: boolean } = {}): Promise<Side> {
+  /**
+   * `hold` keeps one storage read unanswered until `until` settles: with an error code, the read is refused with it.
+   * The side is in `sides` (its page there) as soon as this starts, so a test can act while the world is being read.
+   */
+  async open(name: string, options: { inChat?: boolean; displayName?: string; locale?: string; viewport?: { width: number; height: number }; storage?: Map<string, string>; touch?: boolean; hold?: { key: string; until: Promise<string | void> } } = {}): Promise<Side> {
     const inChat = options.inChat ?? true;
     const context = await this.browser.newContext({ viewport: options.viewport ?? { width: 900, height: 600 }, ...(options.touch ? { hasTouch: true, isMobile: true } : {}) });
     const page = await context.newPage();
@@ -135,6 +139,10 @@ export class Chat {
           }
           return { ok: true, value: { version: "0.1.0", inChat, peer: inChat && peer?.open ? { version: "0.1.0" } : null } };
         case "storage.get":
+          if (options.hold && options.hold.key === args[0]) {
+            const error = await options.hold.until;
+            if (error) return { ok: false, error };
+          }
           return { ok: true, value: side.storage.has(args[0] as string) ? JSON.parse(side.storage.get(args[0] as string)!) : undefined };
         case "storage.set":
           side.storage.set(args[0] as string, JSON.stringify(args[1]));
