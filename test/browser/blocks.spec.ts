@@ -478,3 +478,27 @@ for (const [state, world, refusal] of [
     await ana.close();
   });
 }
+
+test("Start a new world clicked while a newer world is being read keeps that world, and the page says it is newer", async ({ browser }) => {
+  const chat = new Chat(browser);
+  // A world made by a later Boo Blocks (a generator this one lacks).
+  const stored = JSON.stringify({ v: 1, w: [2, 7, 3] });
+  let answer!: (refusal: string | void) => void;
+  const until = new Promise<string | void>((resolve) => (answer = resolve));
+  // The world's read waits (a slow client), and the person starts a new world from the menu meanwhile.
+  const opening = chat.open("ana", { storage: new Map([["world", stored]]), hold: { key: "world", until } });
+  await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+  const page = chat.sides.get("ana")!.page;
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  await frame.getByRole("button", { name: "Menu" }).click();
+  await frame.getByRole("button", { name: "New world", exact: true }).click();
+  await frame.getByRole("button", { name: "Start a new world" }).click();
+  // Time for New world's writes to go out, had it not waited for the world.
+  await page.waitForTimeout(300);
+  answer();
+  const ana = await opening;
+  expect(await appData(ana, "state")).toBe("newer");
+  await page.waitForTimeout(300);
+  expect(ana.storage.get("world")).toBe(stored);
+  await ana.close();
+});

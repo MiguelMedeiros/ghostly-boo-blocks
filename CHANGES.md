@@ -62,6 +62,10 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 - A New world question asked while the world loads gives up the keyboard when the page then says the world was made
   by a newer Boo Blocks or could not be read. Before, it stayed open under that message with the focus in it, so Tab
   and Enter started a new world over the one that could not be shown.
+- Start a new world clicked while the world is still loading waits for it to open. When that world turns out to be
+  made by a newer Boo Blocks, or can't be read, nothing is started and the stored world is kept, and the page says
+  why. Before, the new world was written at once over the stored one, so a newer world was lost and its message never
+  showed. A world that opens normally is then replaced by the new one, as asked.
 - The wheel picks blocks a notch at a time on a trackpad too. Before, every wheel event moved one slot, so a short
   two-finger swipe went round the whole hotbar; now a slot goes by per 50 px of scroll, at most one per event, and
   the first event after a pause moves one slot at once, so a small Mac mouse notch still answers. A sideways scroll
