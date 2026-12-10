@@ -313,8 +313,16 @@ export class Ui {
     this.nameTag.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px) translate(-50%, -100%)`;
   }
 
-  /** A message over everything, when the world cannot be shown. */
+  /**
+   * A message over everything, when the world cannot be shown. What is behind it takes no key and is not read out
+   * either: a New world question asked while the world loaded kept the keyboard under it, so Tab and Enter still
+   * started a new world over the one that could not be shown.
+   */
   fatal(text: string): void {
+    this.showMenu(false);
+    this.confirm.hidden = true;
+    this.help.hidden = true;
+    for (const node of this.root.children) (node as HTMLElement).inert = true;
     const box = el("div", "fatal", text);
     box.setAttribute("role", "alert");
     this.root.append(box);
