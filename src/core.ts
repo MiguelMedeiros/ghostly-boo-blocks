@@ -40,12 +40,16 @@ export class Core {
   newer = false;
   name?: string;
   private flushTimer: ReturnType<typeof setInterval> | null = null;
+  /** Settles when open() is done: true when the world is open and can be drawn, false when it could not be opened. */
+  private readonly opened: Promise<boolean>;
+  private settleOpen!: (open: boolean) => void;
 
   constructor(
     readonly api: MiniAppApi,
     private readonly hooks: CoreHooks = {},
     private readonly options: CoreOptions = {},
   ) {
+    this.opened = new Promise((resolve) => (this.settleOpen = resolve));
     this.limiter = new Limiter(options.clock ?? realClock);
     this.store = new WorldStore(api, this.limiter, this.world);
     // Made before anything is awaited, so it hears the contact from the start.
@@ -64,6 +68,16 @@ export class Core {
 
   /** Reads the world and starts talking to the contact. `context` when the page already asked for it. */
   async open(known?: MiniAppContext): Promise<void> {
+    try {
+      await this.start(known);
+      this.settleOpen(!this.newer);
+    } catch (error) {
+      this.settleOpen(false);
+      throw error;
+    }
+  }
+
+  private async start(known?: MiniAppContext): Promise<void> {
     const context = known ?? (await this.limiter.run(() => this.api.context()));
     this.inChat = context.inChat;
     this.name = cleanName(context.name);
@@ -86,13 +100,19 @@ export class Core {
     return true;
   }
 
-  /** Starts a new world, for both sides: a new seed, the epoch one higher. */
-  async newWorld(seed = randomSeed()): Promise<void> {
+  /**
+   * Starts a new world, for both sides: a new seed, the epoch one higher. Asked while the world is still being read,
+   * it waits for open(); when that world could not be opened (made by a newer Boo Blocks, or the read refused), it
+   * starts nothing and writes nothing, so the stored world is kept. True when the new world was started.
+   */
+  async newWorld(seed = randomSeed()): Promise<boolean> {
+    if (!(await this.opened)) return false;
     const id: WorldId = { generator: GENERATOR, seed, epoch: this.world.id.epoch + 1 };
     this.world.reset(id);
     this.hooks.onWorld?.(id);
     await this.store.reset(id);
     await this.session.restarted();
+    return true;
   }
 
   /** Stops the timers and writes what is left (when the page goes). */

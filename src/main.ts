@@ -117,8 +117,9 @@ async function main(): Promise<void> {
   const held = { forward: false, back: false, left: false, right: false, jump: false, down: false };
   ui = new Ui(host, strings, {
     select: (i) => choose(i),
+    // Asked while the world is still being read, it waits for it; a world that could not be opened is kept.
     newWorld: () => {
-      void core.newWorld().then(() => respawn());
+      void core.newWorld().then((started) => started && respawn());
     },
     toggleSound: () => (sound.enabled = !sound.enabled),
     toggleFly: () => toggleFly(),
