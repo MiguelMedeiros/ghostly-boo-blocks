@@ -305,7 +305,8 @@ export class Ui {
   /** Puts the contact's name tag at a point of the screen, or hides it. */
   placeName(name: string, at: [number, number] | null): void {
     if (!at) {
-      this.nameTag.hidden = true;
+      // Written only when it changes: called at every frame, writing it again made the browser restyle the page.
+      if (!this.nameTag.hidden) this.nameTag.hidden = true;
       return;
     }
     this.nameTag.hidden = false;
