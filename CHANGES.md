@@ -4,6 +4,10 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- In a contrast theme (Windows high contrast, forced colours) the hotbar shows which block is picked again: the theme
+  gave every slot the same frame and took the picked slot's fill away, so all slots looked alike. The picked one now
+  has a frame in the theme's highlight colour, twice as thick. The crosshair keeps its white with a dark edge over the
+  world there too.
 - Looking and walking around run smoother on a phone or a computer without a graphics card: the world is drawn only
   where the camera can see it. Before, every frame drew the whole world, behind the person too: on a computer
   drawing without a GPU, turning ran at 15-17 frames a second, now 24-26. The pictures are the same.
