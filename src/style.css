@@ -59,6 +59,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .slot.selected { border-color: var(--accent); background: var(--line); }
 .slot .swatch { width: 100%; height: 100%; display: block; image-rendering: pixelated; border-radius: 3px; }
 .slot .key { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+/* A contrast theme (Windows forced colours) paints every border in its own colour, the transparent ones too, and drops
+   the picked slot's fill: all slots got the same frame. The pick gets the theme's highlight, twice as thick, as a
+   border so a slot's focus ring stays its own. The world is a picture no theme recolours: the crosshair keeps its white
+   with a dark edge over it. */
+@media (forced-colors: active) {
+  .slot.selected { border-width: 4px; border-color: Highlight; padding: 1px; }
+  .crosshair { forced-color-adjust: none; }
+}
 .block-name { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); padding: 3px 10px; border-radius: 8px; background: rgba(20, 18, 30, 0.6); color: #fff; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 .block-name.shown { opacity: 1; }
 /* Above a dialog too: one opened while the world loads must not be clickable over "made by a newer Boo Blocks". */
