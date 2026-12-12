@@ -4,6 +4,9 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- Looking and walking around run smoother on a phone or a computer without a graphics card: the world is drawn only
+  where the camera can see it. Before, every frame drew the whole world, behind the person too: on a computer
+  drawing without a GPU, turning ran at 15-17 frames a second, now 24-26. The pictures are the same.
 - The world shows a ring in the accent colour when it has the keyboard, reached with Tab or Shift+Tab, so a keyboard
   player sees that W A S D, Space and the arrows now move them rather than press a button. Before, the focus left
   the buttons and showed nowhere. A click on the world takes the ring away; Tab brings it back.
