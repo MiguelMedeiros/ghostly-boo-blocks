@@ -1,6 +1,7 @@
 /**
  * Draws the world with WebGL 2: one mesh per section (src/render/mesher.ts), redrawn when a block in it or next to
- * it changes; the contact's ghost; the outline of the block pointed at; fog into the sky's colour.
+ * it changes, and drawn only when the camera may see some of it; the contact's ghost; the outline of the block
+ * pointed at; fog into the sky's colour.
  *
  * Plain WebGL rather than a library: this is a few textured meshes and one shader, and keeping it in-house keeps the
  * page small (no third-party code in the bundle) and every byte of it reviewable.
@@ -15,6 +16,16 @@ import { multiply, perspective, placeAt, sphereInView, view, type Mat4, type Vec
 export const FOV = (70 * Math.PI) / 180;
 export const SKY: Vec3 = [0.62, 0.8, 0.96];
 const FAR = 160;
+/** A section's mesh stays inside its 16-block cube, so inside the ball round its centre that holds the cube. */
+const SECTION_RADIUS = (SECTION * Math.sqrt(3)) / 2;
+
+/** The centre of each section, x y z. */
+const CENTRES = new Float32Array(SECTION_COUNT * 3);
+for (let s = 0; s < SECTION_COUNT; s++) {
+  CENTRES[s * 3] = (s % SECTIONS_X) * SECTION + SECTION / 2;
+  CENTRES[s * 3 + 1] = Math.floor(s / (SECTIONS_X * SECTIONS_Z)) * SECTION + SECTION / 2;
+  CENTRES[s * 3 + 2] = (Math.floor(s / SECTIONS_X) % SECTIONS_Z) * SECTION + SECTION / 2;
+}
 
 const VERTEX = `#version 300 es
 in vec3 aPos;
@@ -105,6 +116,7 @@ export class Renderer {
   private readonly solid: (Mesh | null)[] = Array(SECTION_COUNT).fill(null);
   private readonly water: (Mesh | null)[] = Array(SECTION_COUNT).fill(null);
   private readonly dirty = new Set<number>();
+  private readonly seen = new Uint8Array(SECTION_COUNT);
   private readonly ghost: Mesh;
   private readonly outline: { vao: WebGLVertexArrayObject; count: number };
   private readonly identity = placeAt([0, 0, 0], 0);
@@ -255,7 +267,12 @@ export class Renderer {
     gl.uniform1f(u.uAlpha, 1);
     gl.uniform3f(u.uTint, 1, 1, 1);
     gl.disable(gl.BLEND);
-    for (const mesh of this.solid) if (mesh) this.drawMesh(mesh);
+    // A section behind the camera or off to a side has nothing on screen: drawing it is only work for the GPU.
+    for (let s = 0; s < SECTION_COUNT; s++) {
+      const centre: Vec3 = [CENTRES[s * 3], CENTRES[s * 3 + 1], CENTRES[s * 3 + 2]];
+      this.seen[s] = (this.solid[s] || this.water[s]) && sphereInView(this.viewProjection, centre, SECTION_RADIUS) ? 1 : 0;
+    }
+    for (let s = 0; s < SECTION_COUNT; s++) if (this.seen[s] && this.solid[s]) this.drawMesh(this.solid[s]!);
     for (const ghost of ghosts) {
       gl.uniformMatrix4fv(u.uModel, false, placeAt(ghost.at, ghost.yaw));
       gl.uniform3fv(u.uTint, ghost.tint);
@@ -278,7 +295,7 @@ export class Renderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.uniform1f(u.uAlpha, 0.85);
-    for (const mesh of this.water) if (mesh) this.drawMesh(mesh);
+    for (let s = 0; s < SECTION_COUNT; s++) if (this.seen[s] && this.water[s]) this.drawMesh(this.water[s]!);
     gl.depthMask(true);
     gl.bindVertexArray(null);
   }
