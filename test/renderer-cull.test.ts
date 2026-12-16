@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 import { Renderer } from "../src/render/renderer.ts";
 import { FLOATS_PER_VERTEX, meshSection } from "../src/render/mesher.ts";
-import { SECTION_COUNT } from "../src/world.ts";
+import { SECTION, SECTION_COUNT, SECTIONS_X, SECTIONS_Z } from "../src/world.ts";
+import { WATER } from "../src/blocks.ts";
 import { defaultWorld } from "./page.ts";
 
 /** A WebGL 2 context that does nothing but remember which vertex arrays each draw used. */
@@ -91,5 +92,27 @@ describe("drawing the sections in view", () => {
         if (onScreen) expect(drawn.has(s), `section ${s} from ${eye.map((n) => n.toFixed(1))}`).toBe(true);
       }
     }
+  });
+});
+
+describe("a section with only water", () => {
+  it("is drawn when in front of the camera and left out behind it", () => {
+    // Water is in the hotbar: one block placed in the open air makes a section whose only mesh is water.
+    const { renderer, world, sectionsDrawn, withMesh } = setUp();
+    const meshes = renderer as unknown as { solid: (object | null)[]; water: (object | null)[] };
+    const empty = [...Array(SECTION_COUNT).keys()].filter((s) => !withMesh.includes(s));
+    const s = empty[empty.length - 1];
+    const x = (s % SECTIONS_X) * SECTION + 8;
+    const y = Math.floor(s / (SECTIONS_X * SECTIONS_Z)) * SECTION + 8;
+    const z = (Math.floor(s / SECTIONS_X) % SECTIONS_Z) * SECTION + 8;
+    world.edit(x, y, z, WATER);
+    renderer.markCell(x, y, z);
+    renderer.rebuild(world, [x, y, z]);
+    expect(meshes.solid[s]).toBeNull();
+    expect(meshes.water[s]).not.toBeNull();
+    // 30 blocks south of it, well outside the section's ball: looking north (yaw 0) it is ahead, south it is behind.
+    const eye: [number, number, number] = [x + 0.5, y + 0.5, z + 30];
+    expect(sectionsDrawn(eye, 0, 0).has(s), "the water ahead").toBe(true);
+    expect(sectionsDrawn(eye, Math.PI, 0).has(s), "the water behind").toBe(false);
   });
 });
