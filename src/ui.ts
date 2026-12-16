@@ -60,7 +60,7 @@ export class Ui {
   constructor(
     host: HTMLElement,
     private readonly s: Strings,
-    private readonly actions: UiActions,
+    actions: UiActions,
   ) {
     this.root = host;
     host.classList.add("blocks");
