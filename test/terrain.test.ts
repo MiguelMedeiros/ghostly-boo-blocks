@@ -20,7 +20,7 @@ describe("terrain", () => {
 
   it("makes the same ground for a new world's seed, pinned: mountains at the height cap, snow, a tree at the far edge", () => {
     // New world picks a random seed, so the ground must not change for any seed. 783 has what the default world has
-    // not: columns that would rise past the cap (SIZE_Y - 10), a grass column at exactly the snow line, and a tree's
+    // not: columns that would rise past the cap (SIZE_Y - 10), a column topped at exactly the snow line, and a tree's
     // patch past the far z edge.
     const cells = generate(783);
     expect(createHash("sha256").update(cells).digest("base64url")).toMatchInlineSnapshot(`"RWKVSBs7Z8qq4lfmzHiK9q-Jpyra0GGv3fjifu24f8c"`);
