@@ -18,6 +18,14 @@ describe("terrain", () => {
     expect(fnv(cells).toString(16)).toBe(GROUND_HEX);
   });
 
+  it("makes the same ground for a new world's seed, pinned: mountains at the height cap, snow, a tree at the far edge", () => {
+    // New world picks a random seed, so the ground must not change for any seed. 783 has what the default world has
+    // not: columns that would rise past the cap (SIZE_Y - 10), a grass column at exactly the snow line, and a tree's
+    // patch past the far z edge.
+    const cells = generate(783);
+    expect(createHash("sha256").update(cells).digest("base64url")).toMatchInlineSnapshot(`"RWKVSBs7Z8qq4lfmzHiK9q-Jpyra0GGv3fjifu24f8c"`);
+  });
+
   it("hashes integers with integer math only", () => {
     expect(hash3(1, 2, 3, 4)).toBe(hash3(1, 2, 3, 4));
     expect(hash3(1, 2, 3, 4)).not.toBe(hash3(1, 2, 3, 5));
@@ -44,6 +52,12 @@ describe("terrain", () => {
     expect(x).toBe(SIZE_X / 2 + 0.5);
     expect(cells[cellIndex(Math.floor(x), y - 1, Math.floor(z))]).not.toBe(AIR);
     expect(cells[cellIndex(Math.floor(x), y, Math.floor(z))]).toBe(AIR);
+  });
+
+  it("starts a person the step aside they picked, along both x and z", () => {
+    const cells = generate(DEFAULT_SEED);
+    const [x, , z] = spawnPoint(cells, 3, -2);
+    expect([x, z]).toEqual([SIZE_X / 2 + 3.5, SIZE_Z / 2 - 1.5]);
   });
 
   it("differs from one seed to another", () => {
