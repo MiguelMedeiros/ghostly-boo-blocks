@@ -17,6 +17,7 @@ describe("codec", () => {
     expect(fromBase64url("a")).toBeNull();
     expect(fromBase64url("ab=c")).toBeNull();
     expect(fromBase64url("abé0")).toBeNull();
+    expect(fromBase64url("ab\u0080c")).toBeNull();
   });
 
   it("round-trips a section's edits, and a full frame's worth fits a frame", () => {
@@ -40,5 +41,10 @@ describe("codec", () => {
     expect(decodeSection(toBase64url(Uint8Array.of(0x10, 0, 1, 0, 0, 0, 1)))).toBeNull();
     expect(decodeSection(encodeSection(Array.from({ length: RECORDS_PER_FRAME + 1 }, (_, i) => [i % 4096, stampOf(1, 1)])))).toBeNull();
     expect(decodePage(toBase64url(Uint8Array.of(0xff, 0xff, 0xff, 1, 0, 0, 0, 1)))).toBeNull();
+    // The first cell past the world, and clock 0 (taken from a contact's tick and stored, it would make the whole page
+    // unreadable at the next open); the last cell is fine.
+    expect(decodePage(encodePage([[CELLS, stampOf(1, 1)]]))).toBeNull();
+    expect(decodePage(encodePage([[5, stampOf(0, 1)]]))).toBeNull();
+    expect(decodePage(encodePage([[CELLS - 1, stampOf(1, 1)]]))).toEqual([[CELLS - 1, stampOf(1, 1)]]);
   });
 });

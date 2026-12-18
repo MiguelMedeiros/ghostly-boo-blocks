@@ -17,4 +17,18 @@ describe("limiter", () => {
     for (let i = 0; i < starts.length; i++) expect(starts.filter((t) => t > starts[i] - 1000 && t <= starts[i]).length).toBeLessThanOrEqual(4);
     expect(now).toBeGreaterThan(1000);
   });
+
+  it("counts a full second back, also when time went by between bursts", async () => {
+    let now = 0;
+    const clock = { now: () => now, sleep: async (ms: number) => void (now += ms) };
+    const limiter = new Limiter(clock, 4);
+    const starts: number[] = [];
+    const burst = () => Promise.all(Array.from({ length: 4 }, () => limiter.run(async () => void starts.push(now))));
+    await burst();
+    // 600 ms later the first four are still inside the last second: the next four wait for them to leave it.
+    now = 600;
+    await burst();
+    for (let i = 0; i < starts.length; i++) expect(starts.filter((t) => t > starts[i] - 1000 && t <= starts[i]).length).toBeLessThanOrEqual(4);
+    expect(Math.min(...starts.slice(4))).toBeGreaterThan(1000);
+  });
 });
