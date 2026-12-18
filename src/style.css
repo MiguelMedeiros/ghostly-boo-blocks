@@ -72,7 +72,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .pad .left { position: absolute; left: 0; top: 56px; }
   .pad .right { position: absolute; right: 0; top: 56px; }
   .pad .down { position: absolute; left: 56px; bottom: 0; }
-  .side { position: absolute; right: 12px; bottom: 0; display: grid; grid-template-columns: 52px 52px; gap: 8px; }
+  /* Left to right in Arabic too: a grid follows the page's direction, and the thumbs know these buttons by place. */
+  .side { position: absolute; right: 12px; bottom: 0; display: grid; grid-template-columns: 52px 52px; gap: 8px; direction: ltr; }
   .side .fly { font-size: 13px; }
   .side .on { background: var(--accent); color: var(--on-accent); }
   .crosshair { display: none; }

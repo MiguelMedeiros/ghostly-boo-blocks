@@ -520,3 +520,21 @@ test("reads in Arabic from right to left, the menu opening under its button", as
   expect(menu.x + menu.width).toBeGreaterThanOrEqual(button.x + button.width);
   await ana.close();
 });
+
+test("right to left on a phone, the touch buttons stay where the thumbs know them", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "touch emulation: Chromium");
+  const chat = new Chat(browser);
+  const ana = await chat.open("ana", { inChat: false, viewport: { width: 390, height: 844 }, touch: true });
+  const places = () =>
+    ana.frame.evaluate(() =>
+      [...document.querySelectorAll(".touch button")].map((b) => {
+        const r = b.getBoundingClientRect();
+        return [b.getAttribute("aria-label") ?? b.textContent, Math.round(r.x), Math.round(r.y)];
+      }),
+    );
+  const ltr = await places();
+  // The direction alone (the test above picks it from the language): the pad, ⛏/Fly and ⤒/⤓ must not swap.
+  await ana.frame.evaluate(() => (document.documentElement.dir = "rtl"));
+  expect(await places()).toEqual(ltr);
+  await ana.close();
+});

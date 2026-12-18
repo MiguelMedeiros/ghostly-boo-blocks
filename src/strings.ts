@@ -387,7 +387,7 @@ export const it: Strings = {
   title: "Boo Blocks",
   alone: "Ci sei solo tu. Apri Boo Blocks in una chat per costruire con un contatto.",
   waiting: "In attesa che il tuo contatto apra Boo Blocks",
-  together: (name) => `Costruisci con ${name}`,
+  together: (name) => `Stai costruendo con ${name}`,
   yourContact: "il tuo contatto",
   contactLeft: (name) => `${name} è uscito. Quello che costruisci ora gli arriverà la prossima volta.`,
   contactCame: (name) => `${name} è qui`,
