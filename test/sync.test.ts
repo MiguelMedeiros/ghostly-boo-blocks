@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { BRICK, GLASS, PLANKS, STONE } from "../src/blocks.ts";
-import { Core } from "../src/core.ts";
+import { RECORDS_PER_FRAME } from "../src/codec.ts";
+import { Core, type CoreHooks } from "../src/core.ts";
 import { Limiter } from "../src/limiter.ts";
+import { tagOf } from "../src/protocol.ts";
 import { META_KEY, WorldStore } from "../src/store.ts";
-import { stampOf, World } from "../src/world.ts";
-import { cellIndex } from "../src/terrain.ts";
+import { SECTION_COUNT, stampOf, World } from "../src/world.ts";
+import { cellIndex, GENERATOR } from "../src/terrain.ts";
 import { MockBroker, pairBrokers } from "./mockBroker.ts";
 import { closeSide, converged, openSide, waitFor } from "./helpers.ts";
 
 const open: [MockBroker, Core][] = [];
-async function side(broker: MockBroker): Promise<Core> {
-  const core = await openSide(broker);
+async function side(broker: MockBroker, hooks?: CoreHooks): Promise<Core> {
+  const core = await openSide(broker, hooks);
   open.push([broker, core]);
   return core;
 }
@@ -183,6 +185,123 @@ describe("building together", () => {
     expect(ana.session.counts.dropped).toBe(5);
     bob.place(3, 50, 3, BRICK);
     await waitFor(() => ana.world.get(3, 50, 3) === BRICK, 2000);
+  });
+
+  it("speaks protocol 1, so a contact on Boo Blocks 1.0.1 is not told to update", async () => {
+    const [a, b] = pairBrokers();
+    await side(a);
+    await side(b);
+    await waitFor(() => a.sent.some((v) => (v as { t?: string }).t === "hello"), 2000, "Ana's hello");
+    for (const v of a.sent) if ((v as { t?: string }).t === "hello") expect((v as { p?: number }).p).toBe(1);
+  });
+
+  it("keeps its world when the contact's comes from a later ground generator, and says to update", async () => {
+    const [a, b] = pairBrokers();
+    let incompatible = "";
+    a.launch();
+    const ana = new Core(a, { onIncompatible: (version) => (incompatible = version) }, { tickMs: 20, flushMs: 50, retryMs: 200 });
+    await ana.open();
+    open.push([a, ana]);
+    await side(b);
+    await waitFor(() => ana.session.state === "here");
+    const id = { ...ana.world.id };
+    ana.place(64, 50, 64, BRICK);
+    // A newer world (a higher epoch) of a generator this version does not have.
+    a.inject({ t: "hello", p: 1, v: "9.0.0", w: [GENERATOR + 1, 7, id.epoch + 5], h: Array(SECTION_COUNT).fill(0) });
+    await a.settled();
+    await waitFor(() => incompatible === "9.0.0", 2000, "the update notice");
+    expect(ana.world.id).toEqual(id);
+    expect(ana.world.get(64, 50, 64)).toBe(BRICK);
+    await ana.store.flush();
+    expect(JSON.parse(a.stored.get(META_KEY)!).w).toEqual([id.generator, id.seed, id.epoch]);
+  });
+
+  it("does not show a contact who left as here when a late tick of theirs arrives", async () => {
+    const [a, b] = pairBrokers();
+    const ana = await side(a);
+    const bob = await side(b);
+    await waitFor(() => ana.session.counts.received > 0 && bob.session.counts.received > 0);
+    await closeSide(b, bob);
+    await waitFor(() => ana.session.state === "waiting");
+    a.inject({ t: "tick", w: tagOf(ana.world.id), p: [60, 41, 60, 0, 0] });
+    await a.settled();
+    expect(ana.session.state).toBe("waiting");
+    expect(ana.session.contact).toBeNull();
+  });
+
+  it("shows a small step of the contact at once, and a contact standing still to one who comes later", async () => {
+    const [a, b] = pairBrokers();
+    const ana = await side(a);
+    let bob = await side(b);
+    ana.session.move([60.5, 41, 60.5, 1, 0]);
+    await waitFor(() => bob.session.contact?.pose?.[0] === 60.5, 2000, "Ana's pose");
+    // Half a block: seen at the next tick, not a second later.
+    ana.session.move([61, 41, 60.5, 1, 0]);
+    await waitFor(() => bob.session.contact?.pose?.[0] === 61, 400, "Ana's step");
+    // Ana stands still; Bob opens Boo Blocks again and still sees where she is.
+    await closeSide(b, bob);
+    bob = await side(b);
+    await waitFor(() => bob.session.contact?.pose?.[0] === 61, 2500, "Ana's pose after Bob came back");
+  });
+
+  it("catches up a section with more edits than one frame carries", async () => {
+    const [a, b] = pairBrokers();
+    const ana = await side(a);
+    let n = 0;
+    // One 16-block section, nearly full: more than RECORDS_PER_FRAME edits, sent in two frames.
+    for (let y = 48; y < 62; y++) for (let x = 16; x < 32; x++) for (let z = 16; z < 32; z++) if (ana.place(x, y, z, ana.world.get(x, y, z) === STONE ? BRICK : STONE)) n++;
+    expect(n).toBeGreaterThan(RECORDS_PER_FRAME);
+    await ana.store.flush();
+    const bob = await side(b);
+    await waitFor(() => converged(ana, bob), 10_000, "Bob to have the whole section");
+    expect(bob.world.edits.size).toBe(n);
+  }, 20_000);
+
+  it("New world: an edit made just before it does not show up in the contact's new world", async () => {
+    const [a, b] = pairBrokers();
+    a.launch();
+    // Ana's ticks are driven by hand, so the edit is still waiting to go when New world starts.
+    const ana = new Core(a, {}, { tickMs: 60_000, flushMs: 50, retryMs: 200 });
+    await ana.open();
+    open.push([a, ana]);
+    const bob = await side(b);
+    await waitFor(() => converged(ana, bob) && ana.session.state === "here" && bob.session.state === "here");
+    ana.place(64, 50, 64, BRICK);
+    await ana.newWorld(4242);
+    await waitFor(() => bob.world.id.seed === 4242, 3000, "Bob to take the new world");
+    await ana.session.tick();
+    await b.settled();
+    expect(bob.world.edits.size).toBe(0);
+    expect(converged(ana, bob)).toBe(true);
+  });
+
+  it("New world from the contact: an edit made just before it here does not show up in the new world", async () => {
+    const [a, b] = pairBrokers();
+    const ana = await side(a);
+    b.launch();
+    const bob = new Core(b, {}, { tickMs: 60_000, flushMs: 50, retryMs: 200 });
+    await bob.open();
+    open.push([b, bob]);
+    await waitFor(() => converged(ana, bob) && ana.session.state === "here" && bob.session.state === "here");
+    bob.place(64, 50, 64, BRICK);
+    await ana.newWorld(4242);
+    await waitFor(() => bob.world.id.seed === 4242, 3000, "Bob to take the new world");
+    await bob.session.tick();
+    await a.settled();
+    expect(ana.world.edits.size).toBe(0);
+    expect(converged(ana, bob)).toBe(true);
+  });
+
+  it("New world: an edit made while it starts reaches the contact", async () => {
+    const [a, b] = pairBrokers();
+    let ana: Core | null = null;
+    // Right after the world is reset here, before the contact is told: the edit can only reach them in the catch-up.
+    ana = await side(a, { onWorld: (id) => void (id.seed === 4242 && queueMicrotask(() => ana!.place(10, 55, 10, GLASS))) });
+    const bob = await side(b);
+    await waitFor(() => converged(ana, bob));
+    await ana.newWorld(4242);
+    await waitFor(() => bob.world.id.seed === 4242 && bob.world.get(10, 55, 10) === GLASS, 3000, "Bob to have the edit in the new world");
+    expect(converged(ana, bob)).toBe(true);
   });
 
   it("plays alone, out of a chat, and keeps the world", async () => {

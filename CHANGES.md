@@ -6,9 +6,14 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 - On a phone, a notice ("Bob is here") no longer covers the open menu (⋯): it waits unseen until the menu closes. The
   status line stays on one line and ends in "…" when the contact's name is long, so it no longer runs under the notice.
+- Looking and walking around run smoother on a phone or a computer without a graphics card: the world is drawn only
+  where the camera can see it. Before, every frame drew the whole world, behind the person too: on a computer
+  drawing without a GPU, turning ran at 15-17 frames a second, now 24-26. The pictures are the same.
 - The world shows a ring in the accent colour when it has the keyboard, reached with Tab or Shift+Tab, so a keyboard
   player sees that W A S D, Space and the arrows now move them rather than press a button. Before, the focus left
   the buttons and showed nowhere. A click on the world takes the ring away; Tab brings it back.
+- A world where nobody moves, with no contact in it, costs a little less battery: the page no longer makes the
+  browser work out its styles again at every frame (300 times in 5 s before, none now).
 - With the system's reduce-motion setting on, the contact's ghost floats still instead of bobbing up and down for as
   long as it is in view, and a world where nobody moves is no longer drawn again at every frame because of it.
 - A key pressed with Ctrl, Alt or ⌘ is left to the browser and the system: Ctrl+F (find) no longer turns flying on,
@@ -58,6 +63,20 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 - A block picked from the hotbar with the mouse or a finger gives the keys back to the world. Before, the slot kept
   the focus and took Space and Enter for itself, so holding Space neither jumped nor flew up until the person clicked
   the world again. A slot picked by keyboard keeps the focus, as before.
+- How to play and New world stand above the top bar, the hotbar and the touch buttons. In a short window (a phone on
+  its side, a small window on a computer) the hotbar covered the help's Close button, so a click there picked a block
+  instead, and the touch buttons still moved the person behind an open dialog.
+- A New world question asked while the world loads gives up the keyboard when the page then says the world was made
+  by a newer Boo Blocks or could not be read. Before, it stayed open under that message with the focus in it, so Tab
+  and Enter started a new world over the one that could not be shown.
+- Start a new world clicked while the world is still loading waits for it to open. When that world turns out to be
+  made by a newer Boo Blocks, or can't be read, nothing is started and the stored world is kept, and the page says
+  why. Before, the new world was written at once over the stored one, so a newer world was lost and its message never
+  showed. A world that opens normally is then replaced by the new one, as asked.
+- While the world is loading, Escape closes How to play, the ⋯ menu and the New world question, as it does once the
+  world is open. A dialog still open when the world opens keeps the keyboard, and the first-time help no longer opens
+  over it. Before, the world took the keyboard behind the open dialog, so Tab went on to the buttons behind it. Fly
+  pressed on a touch screen while the world loads no longer throws an error.
 - The wheel picks blocks a notch at a time on a trackpad too. Before, every wheel event moved one slot, so a short
   two-finger swipe went round the whole hotbar; now a slot goes by per 50 px of scroll, at most one per event, and
   the first event after a pause moves one slot at once, so a small Mac mouse notch still answers. A sideways scroll
@@ -71,6 +90,9 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
   belong to, and the next open finishes deleting them. A delete that fails no longer stops the contact being told of
   the new world; it is tried again later. The stored `world` gets an `o` field while the deletes are pending (1.0.1
   ignores it).
+- Spanish, French, Italian, Japanese, Simplified Chinese and Arabic, picked from Ghostly's language (until now they
+  read in English). In Arabic the page reads right to left, the menu opening under its button; a phone's touch buttons
+  stay where they are.
 
 ## 1.0.1 (sequence 2)
 

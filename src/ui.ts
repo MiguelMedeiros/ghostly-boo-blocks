@@ -60,7 +60,7 @@ export class Ui {
   constructor(
     host: HTMLElement,
     private readonly s: Strings,
-    private readonly actions: UiActions,
+    actions: UiActions,
   ) {
     this.root = host;
     host.classList.add("blocks");
@@ -173,6 +173,10 @@ export class Ui {
     this.help.append(helpBox);
     keepTab(this.help);
     host.append(this.help);
+    // Escape closes the menu and the dialogs from the start: ? and ⋯ already work while the world is being read.
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape" && !e.ctrlKey && !e.altKey && !e.metaKey) this.closeMenus();
+    });
 
     // Always in the page, and empty (so unseen) between notices: a live region that appears together with its text
     // is often not read out, so a notice must only ever change the text of a region already there.
@@ -305,7 +309,8 @@ export class Ui {
   /** Puts the contact's name tag at a point of the screen, or hides it. */
   placeName(name: string, at: [number, number] | null): void {
     if (!at) {
-      this.nameTag.hidden = true;
+      // Written only when it changes: called at every frame, writing it again made the browser restyle the page.
+      if (!this.nameTag.hidden) this.nameTag.hidden = true;
       return;
     }
     this.nameTag.hidden = false;
@@ -313,8 +318,16 @@ export class Ui {
     this.nameTag.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px) translate(-50%, -100%)`;
   }
 
-  /** A message over everything, when the world cannot be shown. */
+  /**
+   * A message over everything, when the world cannot be shown. What is behind it takes no key and is not read out
+   * either: a New world question asked while the world loaded kept the keyboard under it, so Tab and Enter still
+   * started a new world over the one that could not be shown.
+   */
   fatal(text: string): void {
+    this.showMenu(false);
+    this.confirm.hidden = true;
+    this.help.hidden = true;
+    for (const node of this.root.children) (node as HTMLElement).inert = true;
     const box = el("div", "fatal", text);
     box.setAttribute("role", "alert");
     this.root.append(box);

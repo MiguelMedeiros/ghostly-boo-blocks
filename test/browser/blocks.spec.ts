@@ -381,3 +381,214 @@ test("fits a phone: touch buttons, a hotbar that scrolls within the screen, tap 
   await ana.page.screenshot({ path: test.info().outputPath("phone.png") });
   await ana.close();
 });
+
+/** What a click at the middle of each button of the open dialog lands on, and what a hotbar slot gets. */
+const dialogHits = (side: Side) =>
+  side.frame.evaluate(() => {
+    const sheet = [...document.querySelectorAll<HTMLElement>(".sheet")].find((s) => !s.hidden)!;
+    const at = (node: Element) => {
+      node.scrollIntoView({ block: "nearest" }); // the card scrolls when the window is shorter than it
+      const r = node.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    };
+    const buttons = [...sheet.querySelectorAll("button")].map((b) => `${b.textContent}: ${at(b) === b ? "itself" : at(b)?.className}`);
+    return { buttons, slot: sheet.contains(at(document.querySelector(".hotbar .slot")!)) ? "dialog" : "slot" };
+  });
+
+test("a dialog stands above the hotbar, so its buttons take a click in a short window", async ({ browser }) => {
+  const chat = new Chat(browser);
+  // A short window: a phone on its side, or the app in a small window on a computer.
+  const ana = await chat.open("ana", { viewport: { width: 480, height: 360 } });
+  await expect(ana.frame.getByRole("button", { name: "Close" })).toBeVisible();
+  expect(await dialogHits(ana)).toEqual({ buttons: ["Close: itself"], slot: "dialog" });
+  await ana.frame.getByRole("button", { name: "Close" }).click();
+  await ana.frame.getByRole("button", { name: "Menu" }).click();
+  await ana.frame.getByRole("button", { name: "New world", exact: true }).click();
+  expect(await dialogHits(ana)).toEqual({ buttons: ["Cancel: itself", "Start a new world: itself"], slot: "dialog" });
+  await ana.close();
+});
+
+test("a dialog stands above the touch buttons, so they don't move the person behind it", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "touch emulation: Chromium");
+  const chat = new Chat(browser);
+  // A small phone upright: the ▲ button overlapped the top of the help's Close.
+  const phone = await chat.open("bob", { viewport: { width: 320, height: 568 }, touch: true });
+  expect(await dialogHits(phone)).toEqual({ buttons: ["Close: itself"], slot: "dialog" });
+  const buttons = await phone.frame.evaluate(() => {
+    const sheet = [...document.querySelectorAll<HTMLElement>(".sheet")].find((s) => !s.hidden)!;
+    return [...document.querySelectorAll(".touch button")].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return sheet.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) === false;
+    }).length;
+  });
+  expect(buttons, "touch buttons above the open help").toBe(0);
+  await phone.close();
+});
+
+test("the newer-world screen stands above a dialog opened while the world loads, so it keeps that world", async ({ browser }) => {
+  const chat = new Chat(browser);
+  // A world made by a later Boo Blocks (a generator this one lacks).
+  const world = JSON.stringify({ v: 1, w: [2, 7, 3] });
+  const ana = await chat.open("ana", { storage: new Map([["world", world]]) });
+  expect(await appData(ana, "state")).toBe("newer");
+  // The menu is there from the start, so New world can be asked while the world is still being read.
+  await ana.frame.evaluate(() => {
+    document.querySelector<HTMLElement>('button[aria-label="Menu"]')!.click();
+    [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "New world")!.click();
+  });
+  const start = ana.frame.getByRole("button", { name: "Start a new world" });
+  await start.click({ force: true }); // where the button is: the newer-world screen takes the click
+  await ana.page.waitForTimeout(300);
+  expect(ana.storage.get("world")).toBe(world);
+  await ana.close();
+});
+
+for (const [state, world, refusal] of [
+  ["newer", { v: 1, w: [2, 7, 3] }, undefined],
+  ["unreadable", { v: 1, w: [1, 7, 3] }, "failed"],
+] as const) {
+  test(`a New world question asked while the world loads takes no key once the page says "${state}", so it keeps that world`, async ({ browser }) => {
+    const chat = new Chat(browser);
+    const stored = JSON.stringify(world);
+    let answer!: (refusal: string | void) => void;
+    const until = new Promise<string | void>((resolve) => (answer = resolve));
+    // The world's read waits (a slow client), and the person asks for a new world from the menu meanwhile.
+    const opening = chat.open("ana", { storage: new Map([["world", stored]]), hold: { key: "world", until } });
+    await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+    const page = chat.sides.get("ana")!.page;
+    const frame = page.frames().find((f) => f !== page.mainFrame())!;
+    await frame.getByRole("button", { name: "Menu" }).click();
+    await frame.getByRole("button", { name: "New world", exact: true }).click();
+    await expect(frame.getByRole("button", { name: "Cancel" })).toBeFocused();
+    answer(refusal);
+    const ana = await opening;
+    expect(await appData(ana, "state")).toBe(state);
+    // What a keyboard can still do: go round the question's buttons and press one.
+    for (const key of ["Tab", "Enter", "Shift+Tab", "Enter", "Space"]) await page.keyboard.press(key);
+    await page.waitForTimeout(300);
+    expect(ana.storage.get("world")).toBe(stored);
+    expect(await frame.evaluate(() => Boolean(document.activeElement?.closest(".sheet")))).toBe(false);
+    // Nor can Tab reach ⋯ and ask again: nothing behind the message takes the keyboard.
+    const reached = new Set<string>();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      reached.add(await frame.evaluate(() => (document.activeElement === document.body ? "" : (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? ""))));
+    }
+    expect([...reached].filter(Boolean)).toEqual([]);
+    await ana.close();
+  });
+}
+
+test("Start a new world clicked while a newer world is being read keeps that world, and the page says it is newer", async ({ browser }) => {
+  const chat = new Chat(browser);
+  // A world made by a later Boo Blocks (a generator this one lacks).
+  const stored = JSON.stringify({ v: 1, w: [2, 7, 3] });
+  let answer!: (refusal: string | void) => void;
+  const until = new Promise<string | void>((resolve) => (answer = resolve));
+  // The world's read waits (a slow client), and the person starts a new world from the menu meanwhile.
+  const opening = chat.open("ana", { storage: new Map([["world", stored]]), hold: { key: "world", until } });
+  await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+  const page = chat.sides.get("ana")!.page;
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  await frame.getByRole("button", { name: "Menu" }).click();
+  await frame.getByRole("button", { name: "New world", exact: true }).click();
+  await frame.getByRole("button", { name: "Start a new world" }).click();
+  // Time for New world's writes to go out, had it not waited for the world.
+  await page.waitForTimeout(300);
+  answer();
+  const ana = await opening;
+  expect(await appData(ana, "state")).toBe("newer");
+  await page.waitForTimeout(300);
+  expect(ana.storage.get("world")).toBe(stored);
+  await ana.close();
+});
+
+test("while the world loads, Escape closes its dialogs, and a dialog still open when the world opens keeps the keyboard", async ({ browser }) => {
+  const chat = new Chat(browser);
+  let answer!: () => void;
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  // A first open (no place kept yet), and the world's read waits: a slow client.
+  const opening = chat.open("ana", { inChat: false, hold: { key: "world", until } });
+  await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+  const page = chat.sides.get("ana")!.page;
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  const help = frame.getByRole("dialog", { name: "How to play" });
+  const confirm = frame.getByRole("dialog", { name: "New world" });
+  await frame.getByRole("button", { name: "How to play" }).click();
+  await expect(help.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await frame.getByRole("button", { name: "Menu" }).click();
+  await frame.getByRole("button", { name: "New world", exact: true }).click();
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+
+  // Asked again, and left open while the world opens: the question keeps the keyboard, and no help comes over it.
+  await frame.getByRole("button", { name: "Menu" }).click();
+  await frame.getByRole("button", { name: "New world", exact: true }).click();
+  answer();
+  const ana = await opening;
+  test.skip(!(await drawing(ana)), "no WebGL 2 in this browser here");
+  await page.waitForTimeout(300);
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(help).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(frame.locator("canvas.view")).toBeFocused();
+  await ana.close();
+});
+
+test("Fly pressed on a touch screen while the world loads throws nothing", async ({ browser }) => {
+  const chat = new Chat(browser);
+  let answer!: () => void;
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  const opening = chat.open("ana", { inChat: false, touch: true, viewport: { width: 390, height: 700 }, hold: { key: "world", until } });
+  await expect.poll(() => chat.sides.get("ana")?.page.frames().length ?? 0).toBe(2);
+  const page = chat.sides.get("ana")!.page;
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const frame = page.frames().find((f) => f !== page.mainFrame())!;
+  await frame.getByRole("button", { name: "Fly", exact: true }).tap();
+  answer();
+  const ana = await opening;
+  await page.waitForTimeout(300);
+  expect(errors).toEqual([]);
+  await ana.close();
+});
+
+test("reads in Arabic from right to left, the menu opening under its button", async ({ browser }) => {
+  const chat = new Chat(browser);
+  const ana = await chat.open("ana", { inChat: false, locale: "ar" });
+  test.skip(!(await drawing(ana)), "no WebGL 2 in this browser here");
+  expect(await ana.frame.evaluate(() => [document.documentElement.lang, document.documentElement.dir])).toEqual(["ar", "rtl"]);
+  await expect(ana.frame.getByRole("heading", { name: "طريقة اللعب" })).toBeVisible();
+  await ana.frame.getByRole("button", { name: "إغلاق" }).click();
+  await expect(ana.frame.locator(".status")).toHaveText("أنت وحدك هنا. افتح Boo Blocks في محادثة لتبني مع جهة اتصال.");
+  const menuButton = ana.frame.getByRole("button", { name: "القائمة" });
+  await menuButton.click();
+  const button = (await menuButton.boundingBox())!;
+  const menu = (await ana.frame.locator(".menu").boundingBox())!;
+  expect(button.x).toBeLessThan(450);
+  expect(menu.x).toBeLessThanOrEqual(button.x);
+  expect(menu.x + menu.width).toBeGreaterThanOrEqual(button.x + button.width);
+  await ana.close();
+});
+
+test("right to left on a phone, the touch buttons stay where the thumbs know them", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "touch emulation: Chromium");
+  const chat = new Chat(browser);
+  const ana = await chat.open("ana", { inChat: false, viewport: { width: 390, height: 844 }, touch: true });
+  const places = () =>
+    ana.frame.evaluate(() =>
+      [...document.querySelectorAll(".touch button")].map((b) => {
+        const r = b.getBoundingClientRect();
+        return [b.getAttribute("aria-label") ?? b.textContent, Math.round(r.x), Math.round(r.y)];
+      }),
+    );
+  const ltr = await places();
+  // The direction alone (the test above picks it from the language): the pad, ⛏/Fly and ⤒/⤓ must not swap.
+  await ana.frame.evaluate(() => (document.documentElement.dir = "rtl"));
+  expect(await places()).toEqual(ltr);
+  await ana.close();
+});

@@ -112,7 +112,7 @@ const YAWS = Array.from({ length: 12 }, (_, i) => (i / 12) * 2 * Math.PI);
 /** The view a reopen may restore: the start's, and further down, as build()'s old rounds left it. */
 const PITCHES = [-0.45, -0.8, -1.1, -1.4, LOWEST];
 
-function count(world: World, starts: [number, number, number][], rounds: (p: Player, aspect: number) => boolean): number {
+function count(starts: [number, number, number][], rounds: (p: Player, aspect: number) => boolean): number {
   let missed = 0;
   for (const at of starts) {
     for (const yaw of YAWS) {
@@ -142,10 +142,10 @@ describe("the e2e build() helper finds a cell to build in", () => {
   it("beside a tree, from any view", () => {
     const starts = besideTrees(world);
     expect(starts.length).toBeGreaterThanOrEqual(8);
-    expect(count(world, starts, (p, aspect) => oldRounds(world, p, aspect))).toBeGreaterThan(0);
+    expect(count(starts, (p, aspect) => oldRounds(world, p, aspect))).toBeGreaterThan(0);
     for (const pitchOff of [-0.15, 0, 0.15]) {
       for (const turnBy of [0.8, 1, 1.2]) {
-        expect(count(world, starts, (p, aspect) => newRounds(world, p, aspect, pitchOff, turnBy)), `${pitchOff} rad, ${turnBy}x turn`).toBe(0);
+        expect(count(starts, (p, aspect) => newRounds(world, p, aspect, pitchOff, turnBy)), `${pitchOff} rad, ${turnBy}x turn`).toBe(0);
       }
     }
   });
@@ -161,8 +161,8 @@ describe("the e2e build() helper finds a cell to build in", () => {
         world.cells[under] = AIR;
         try {
           const starts: [number, number, number][] = [[x, y - 1, z]];
-          oldMissed += count(world, starts, (p, aspect) => oldRounds(world, p, aspect));
-          expect(count(world, starts, (p, aspect) => newRounds(world, p, aspect)), `${dx}, ${dz}`).toBe(0);
+          oldMissed += count(starts, (p, aspect) => oldRounds(world, p, aspect));
+          expect(count(starts, (p, aspect) => newRounds(world, p, aspect)), `${dx}, ${dz}`).toBe(0);
         } finally {
           world.cells[under] = was;
         }

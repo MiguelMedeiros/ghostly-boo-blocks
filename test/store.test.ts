@@ -111,6 +111,37 @@ describe("storage", () => {
     expect(b.world.get(10, 50, 10)).toBe(BRICK);
   });
 
+  it("opens again a world whose seed and epoch are the largest there are", async () => {
+    const broker = new MockBroker("ana", "0.1.0", false);
+    const id = { generator: 1, seed: 0xffffffff, epoch: 0xffffffff };
+    const a = fresh(broker);
+    await a.store.load();
+    a.world.reset(id);
+    await a.store.reset(id);
+    a.world.edit(5, 40, 5, BRICK);
+    await a.store.flush();
+    const b = fresh(broker);
+    expect(await b.store.load()).toBe("loaded");
+    expect(b.world.id).toEqual(id);
+    expect(b.world.get(5, 40, 5)).toBe(BRICK);
+  });
+
+  it("keeps editing a world whose first page is missing, and stores the new edits", async () => {
+    // Only p1 is there (p0 was refused for room while p1 fitted, say).
+    const broker = new MockBroker("ana", "0.1.0", false);
+    broker.stored.set(META_KEY, JSON.stringify({ v: 1, w: [1, 77, 0] }));
+    broker.stored.set("p1", JSON.stringify(encodePage([[cellIndex(7, 40, 5), stampOf(3, BRICK)]])));
+    const a = fresh(broker);
+    expect(await a.store.load()).toBe("loaded");
+    expect(a.world.get(7, 40, 5)).toBe(BRICK);
+    expect(a.world.edit(8, 40, 5, GLASS)).not.toBeNull();
+    await a.store.flush();
+    const b = fresh(broker);
+    await b.store.load();
+    expect(b.world.get(7, 40, 5)).toBe(BRICK);
+    expect(b.world.get(8, 40, 5)).toBe(GLASS);
+  });
+
   it("leaves a world made by a later generator alone", async () => {
     const broker = new MockBroker("ana", "0.1.0", false);
     broker.stored.set(META_KEY, JSON.stringify({ v: 2, w: [7, 1, 1] }));
@@ -211,6 +242,45 @@ describe("New world and storage", () => {
     const c = fresh(reopened(broker));
     await c.store.load();
     expect(c.world.edits).toEqual(a.world.edits);
+  });
+
+  it("writes no page of the new world while an old page could not be deleted, and stores it once it is gone", async () => {
+    const broker = new MockBroker("ana", "0.1.0", false);
+    const a = await storedWorld(broker);
+    broker.fail = (op, key) => (op === "delete" && key === "p1" ? "failed" : null);
+    a.world.reset(NEW);
+    await a.store.reset(NEW);
+    // An edit in the new world while the old page is still there: it waits in memory.
+    a.world.edit(5, 40, 5, GLASS);
+    await a.store.flush();
+    expect(pageKeys(broker)).toEqual(["p1"]);
+    const now = fresh(reopened(broker));
+    await now.store.load();
+    expect(now.world.id).toEqual(NEW);
+    expect(now.world.edits.size, "old edits read as the new world's").toBe(0);
+    // The delete goes through at the next flush, and then the edit is stored.
+    broker.fail = () => null;
+    await a.store.flush();
+    const later = fresh(reopened(broker));
+    await later.store.load();
+    expect(later.world.edits).toEqual(a.world.edits);
+    expect(later.world.get(5, 40, 5)).toBe(GLASS);
+  });
+
+  it("a reload after two New worlds whose deletes failed finds the second", async () => {
+    const broker = new MockBroker("ana", "0.1.0", false);
+    const a = await storedWorld(broker);
+    broker.fail = (op) => (op === "delete" ? "failed" : null);
+    a.world.reset(NEW);
+    await a.store.reset(NEW);
+    const again = { generator: 1, seed: 5, epoch: 2 };
+    a.world.reset(again);
+    await a.store.reset(again);
+    expect(a.store.failed).toBe(true);
+    const b = fresh(reopened(broker));
+    expect(await b.store.load()).toBe("loaded");
+    expect(b.world.id).toEqual(again);
+    expect(b.world.edits.size).toBe(0);
   });
 
   it("a second New world before the first finished drops the first world's pages too", async () => {
