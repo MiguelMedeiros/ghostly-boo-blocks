@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { en, pt } from "../src/strings.ts";
+import { ar, en, es, fr, it as italian, ja, pt, zh } from "../src/strings.ts";
 import { HINT_GAP_MS, Ui, type UiActions } from "../src/ui.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -31,7 +31,8 @@ afterEach(() => {
 });
 
 describe("The world for a screen reader", () => {
-  for (const [lang, s] of [["en", en], ["pt", pt]] as const) {
+  const all = [["en", en], ["pt", pt], ["es", es], ["fr", fr], ["it", italian], ["ja", ja], ["zh", zh], ["ar", ar]] as const;
+  for (const [lang, s] of all) {
     it(`is an application, named with the game and its keys, and still takes the focus (${lang})`, () => {
       const { ui } = page(s);
       expect(ui.canvas.getAttribute("role")).toBe("application");
