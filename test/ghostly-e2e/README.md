@@ -44,6 +44,30 @@ The store's files come from a local server the debug build's test fetcher reads 
 since WebDriver-less Desktop cannot route requests. `BLOCKS_SHOTS` gets the world as each side drew it (the canvas
 only, read right after a frame). It uses ports 49801 to 49811.
 
+## Linux Desktop with the web app
+
+`desktop-web-blocks.spec.ts` runs the flow between a Linux Ghostly Desktop (WebKitGTK, Boo Blocks in its own app
+window, driven through WebDriver) and the web app (Chromium), both ways: the Desktop opens Boo Blocks first and the
+web installs it from the card, then the web first. It runs on Ghostly's matrix harness (its pkarr relay, HyperDHT
+testnet and web build), so it goes in `e2e/matrix/`. A Linux Desktop has no WebRTC and the harness's browser has no
+Iroh unless given a relay, so the two go live over Iroh through a local relay, `IROH_RELAY`. Without one the chat
+stays on the DHT, which carries the app card as its text only, and Boo Blocks cannot start.
+
+```sh
+cd /tmp/ghostly-dev
+VITE_APPS_TEST=1 npm run tauri -- build --debug --no-bundle    # target/debug/ghostly
+docker run -d --rm --name blocks-iroh-relay -p 127.0.0.1:3340:3340 n0computer/iroh-relay:v1.3.0 --dev
+cp ~/code/ghostly-boo-blocks/test/ghostly-e2e/desktop-web-blocks.spec.ts e2e/matrix/
+BLOCKS_DIST=~/code/ghostly-boo-blocks/dist/index.html \
+BLOCKS_MANIFEST=~/code/ghostly-boo-blocks/ghostly-app.json \
+BLOCKS_SHOTS=/tmp/blocks-shots \
+IROH_RELAY=http://127.0.0.1:3340 \
+MATRIX_WEB_PORT=4392 MATRIX_WORKERS=1 \
+xvfb-run -a npx playwright test -c e2e/playwright.matrix.config.ts desktop-web-blocks
+```
+
+Each test notes the transport both sides showed and, in seconds from its start, when each step ended.
+
 ## From the official store
 
 `apps-blocks-store.spec.ts` (tag `@network`) needs the internet and no build of Boo Blocks: Ghostly's preloaded store
