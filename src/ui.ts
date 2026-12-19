@@ -173,6 +173,10 @@ export class Ui {
     this.help.append(helpBox);
     keepTab(this.help);
     host.append(this.help);
+    // Escape closes the menu and the dialogs from the start: ? and ⋯ already work while the world is being read.
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape" && !e.ctrlKey && !e.altKey && !e.metaKey) this.closeMenus();
+    });
 
     // Always in the page, and empty (so unseen) between notices: a live region that appears together with its text
     // is often not read out, so a notice must only ever change the text of a region already there.
