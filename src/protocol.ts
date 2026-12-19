@@ -68,14 +68,45 @@ function worldOf(v: unknown): WorldId | null {
 /**
  * A name as sent by a contact: NFC, then no character of Unicode's "Other" classes (controls, formatting, a lone
  * surrogate, private use, unassigned), no line or paragraph separator and no blank that is not a space (the Hangul
- * fillers, the Braille blank, the object replacement character), spaces folded, cut to NAME_CHARS. None when no
- * letter, digit, punctuation or symbol is left: a name nobody could see, so the tag says "your contact" instead.
+ * fillers, the Braille blank, the object replacement character), spaces folded, kept to NAME_CHARS (fitName). None
+ * when no letter, digit, punctuation or symbol is left: a name nobody could see, so the tag says "your contact" instead.
  */
 export function cleanName(name: unknown): string | undefined {
   if (typeof name !== "string") return undefined;
   const clean = name.normalize("NFC").replace(/[\p{C}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0\u2800\ufffc]/gu, "").replace(/\s+/g, " ").trim();
-  const cut = [...clean].slice(0, NAME_CHARS).join("").trim();
-  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(cut) ? cut : undefined;
+  return fitName(clean, NAME_CHARS) || undefined;
+}
+
+const visible = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text);
+
+/**
+ * A cleaned name in at most `max` code points: the name itself when it fits; else the words that fit in max - 1, cut
+ * before a space or a hyphen, and "…", so a long name reads as shortened rather than misspelt. When that would keep
+ * less than half (one long word, Chinese or Japanese written without spaces), it is cut between two characters as
+ * the person sees them (Intl.Segmenter's graphemes where the browser has it), never inside a surrogate pair, an
+ * accent or a flag. Running it again on its own result changes nothing, so the name is the same on both sides.
+ */
+function fitName(clean: string, max: number): string {
+  const points = [...clean];
+  if (points.length <= max) return visible(clean) ? clean : "";
+  const room = max - 1;
+  let at = room;
+  while (at > 0 && points[at] !== " " && points[at] !== "-") at--;
+  let head = "";
+  if (at >= room / 2) head = points.slice(0, at).join("");
+  else {
+    let used = 0;
+    const segments = typeof Intl.Segmenter === "function" ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(clean), (s) => s.segment) : points;
+    for (const segment of segments) {
+      used += [...segment].length;
+      if (used > room) break;
+      head += segment;
+    }
+    // One character carrying more marks than fit: cut by code points rather than drop the name.
+    if (!head) head = points.slice(0, room).join("");
+  }
+  head = head.trimEnd();
+  return visible(head) ? `${head}\u2026` : "";
 }
 
 function poseOf(v: unknown): Pose | null {

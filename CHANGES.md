@@ -4,6 +4,11 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- A contact's name longer than Boo Blocks shows (32 characters) is cut before a word and ends with "…", so it reads
+  as shortened: "Building with Bartholomew Montgomery…". A name with no space to cut at (one long word, Chinese or
+  Japanese) is cut at 31 characters plus "…", never inside an emoji, a flag or an accented letter. Before, the name
+  stopped mid-word with no mark ("Bartholomew Montgomery-Fitzgeral is here") and read like a typo.
+
 - On a phone, a notice ("Bob is here") no longer covers the open menu (⋯): it waits unseen until the menu closes. The
   status line stays on one line and ends in "…" when the contact's name is long, so it no longer runs under the notice.
 - Looking and walking around run smoother on a phone or a computer without a graphics card: the world is drawn only

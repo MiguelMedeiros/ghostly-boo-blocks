@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodePage, encodeSection, RECORDS_PER_FRAME } from "../src/codec.ts";
-import { cleanName, parseFrame } from "../src/protocol.ts";
+import { cleanName, NAME_CHARS, parseFrame } from "../src/protocol.ts";
 import { SIZE_X, SIZE_Y, SIZE_Z } from "../src/terrain.ts";
 import { SECTION_COUNT, stampOf } from "../src/world.ts";
 
@@ -69,7 +69,7 @@ describe("protocol", () => {
 
   it("cleans a contact's name", () => {
     expect(cleanName("  Ana‮ \n Maria\u0000 ")).toBe("Ana Maria");
-    expect(cleanName("x".repeat(40))).toBe("x".repeat(32));
+    expect(cleanName("x".repeat(40))).toBe(`${"x".repeat(31)}…`);
     expect(cleanName("​")).toBeUndefined();
     expect(cleanName(42)).toBeUndefined();
     // Combining marks alone draw nothing.
@@ -82,5 +82,52 @@ describe("protocol", () => {
     expect(cleanName("Ana\u3164Maria")).toBe("AnaMaria");
     expect(cleanName("Ana \u2800")).toBe("Ana");
     expect(cleanName("👻 Boo")).toBe("👻 Boo");
+  });
+
+  it("cuts a long name before a word and ends it with \"…\", inside the 32", () => {
+    // 33 code points: "Bartholomew Montgomery-Fitzgeral" read like a typo; the words that fit in 31, then "…".
+    expect(cleanName("Bartholomew Montgomery-Fitzgerald")).toBe("Bartholomew Montgomery…");
+    expect(parseFrame({ t: "hello", p: 1, v: "1.2.0", n: "Bartholomew Montgomery-Fitzgerald", w, h })).toMatchObject({ name: "Bartholomew Montgomery…" });
+    expect(cleanName("Maria Eduarda dos Santos Oliveira Lima")).toBe("Maria Eduarda dos Santos…");
+    // Right-to-left names with spaces are cut at a word the same way.
+    expect(cleanName(Array.from({ length: 8 }, () => "محمد").join(" "))).toBe(`${Array.from({ length: 6 }, () => "محمد").join(" ")}…`);
+    // A name of 32 or fewer stays whole, with no "…".
+    const full = "Ana Maria Silva Souza Lima Costa";
+    expect([...full]).toHaveLength(NAME_CHARS);
+    expect(cleanName(full)).toBe(full);
+    expect(cleanName(`${"x".repeat(31)} b`)).toBe(`${"x".repeat(31)}…`);
+  });
+
+  it("cuts a name with no space to keep between two characters as one sees them", () => {
+    // Chinese or Japanese written without spaces, or one very long word: cut at the limit, "…" in it.
+    expect(cleanName("王".repeat(40))).toBe(`${"王".repeat(31)}…`);
+    // A first word shorter than half the room is not all that is kept.
+    expect(cleanName(`Al ${"b".repeat(40)}`)).toBe(`Al ${"b".repeat(28)}…`);
+    // An emoji's surrogate pair, a flag, a skin tone and a letter with an accent no precomposed form has stay whole.
+    expect(cleanName(`a${"😀".repeat(40)}`)).toBe(`a${"😀".repeat(30)}…`);
+    expect(cleanName("🇧🇷".repeat(20))).toBe(`${"🇧🇷".repeat(15)}…`);
+    expect(cleanName("👍🏽".repeat(20))).toBe(`${"👍🏽".repeat(15)}…`);
+    expect(cleanName("q\u0307".repeat(20))).toBe(`${"q\u0307".repeat(15)}…`);
+  });
+
+  it("without Intl.Segmenter still cuts between code points, never inside a surrogate pair", () => {
+    const segmenter = Intl.Segmenter;
+    try {
+      (Intl as { Segmenter?: unknown }).Segmenter = undefined;
+      expect(cleanName(`a${"😀".repeat(40)}`)).toBe(`a${"😀".repeat(30)}…`);
+      expect(cleanName("王".repeat(40))).toBe(`${"王".repeat(31)}…`);
+    } finally {
+      (Intl as { Segmenter?: unknown }).Segmenter = segmenter;
+    }
+  });
+
+  it("gives back a cut name unchanged, so both sides show the same, and never more than 32", () => {
+    const names = ["Bartholomew Montgomery-Fitzgerald", "王".repeat(40), "🇧🇷".repeat(20), `a${"😀".repeat(40)}`, "a\u0301".repeat(40), "word ".repeat(20), "x-".repeat(30)];
+    for (const name of names) {
+      const once = cleanName(name)!;
+      expect(cleanName(once), name).toBe(once);
+      expect([...once].length, name).toBeLessThanOrEqual(NAME_CHARS);
+      expect(once.endsWith("…"), name).toBe(true);
+    }
   });
 });

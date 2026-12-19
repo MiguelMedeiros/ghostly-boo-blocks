@@ -31,7 +31,7 @@ Every frame is a JSON object with `t`. Unknown keys are ignored. A frame that fa
 
 | `t` | Keys | When |
 |---|---|---|
-| `hello` | `p` protocol (1), `v` the app version, `n` the person's name (optional, at most 32 characters shown), `w` world id `[generator, seed, epoch]`, `h` the 256 section hashes, `a` 1 to ask for the contact's hello in answer (optional) | When the contact opens Boo Blocks while this side has it open (the `chat.peer` event, or `context().peer` at start), again after taking a newer world, and with `a: 1` two seconds after a frame was refused as `offline` while the contact is still there |
+| `hello` | `p` protocol (1), `v` the app version, `n` the person's name (optional, at most 32 characters shown; a longer one is cut before a word and ends with "…" inside the 32), `w` world id `[generator, seed, epoch]`, `h` the 256 section hashes, `a` 1 to ask for the contact's hello in answer (optional) | When the contact opens Boo Blocks while this side has it open (the `chat.peer` event, or `context().peer` at start), again after taking a newer world, and with `a: 1` two seconds after a frame was refused as `offline` while the contact is still there |
 | `sec` | `w`, `k` section (0 to 255), `e` records | For each section whose hash differs from the contact's hello, when this side has edits there: all of its edits, in frames of at most 3000 records |
 | `tick` | `w`, `p` pose `[x, y, z, yaw, pitch]` (optional), `e` records (optional) | Up to ten a second while both are in: the edits made since the last tick, and the pose when it moved (or once a second) |
 
