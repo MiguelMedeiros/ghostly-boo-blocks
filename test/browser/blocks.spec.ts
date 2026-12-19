@@ -502,3 +502,39 @@ test("Start a new world clicked while a newer world is being read keeps that wor
   expect(ana.storage.get("world")).toBe(stored);
   await ana.close();
 });
+
+test("reads in Arabic from right to left, the menu opening under its button", async ({ browser }) => {
+  const chat = new Chat(browser);
+  const ana = await chat.open("ana", { inChat: false, locale: "ar" });
+  test.skip(!(await drawing(ana)), "no WebGL 2 in this browser here");
+  expect(await ana.frame.evaluate(() => [document.documentElement.lang, document.documentElement.dir])).toEqual(["ar", "rtl"]);
+  await expect(ana.frame.getByRole("heading", { name: "طريقة اللعب" })).toBeVisible();
+  await ana.frame.getByRole("button", { name: "إغلاق" }).click();
+  await expect(ana.frame.locator(".status")).toHaveText("أنت وحدك هنا. افتح Boo Blocks في محادثة لتبني مع جهة اتصال.");
+  const menuButton = ana.frame.getByRole("button", { name: "القائمة" });
+  await menuButton.click();
+  const button = (await menuButton.boundingBox())!;
+  const menu = (await ana.frame.locator(".menu").boundingBox())!;
+  expect(button.x).toBeLessThan(450);
+  expect(menu.x).toBeLessThanOrEqual(button.x);
+  expect(menu.x + menu.width).toBeGreaterThanOrEqual(button.x + button.width);
+  await ana.close();
+});
+
+test("right to left on a phone, the touch buttons stay where the thumbs know them", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "touch emulation: Chromium");
+  const chat = new Chat(browser);
+  const ana = await chat.open("ana", { inChat: false, viewport: { width: 390, height: 844 }, touch: true });
+  const places = () =>
+    ana.frame.evaluate(() =>
+      [...document.querySelectorAll(".touch button")].map((b) => {
+        const r = b.getBoundingClientRect();
+        return [b.getAttribute("aria-label") ?? b.textContent, Math.round(r.x), Math.round(r.y)];
+      }),
+    );
+  const ltr = await places();
+  // The direction alone (the test above picks it from the language): the pad, ⛏/Fly and ⤒/⤓ must not swap.
+  await ana.frame.evaluate(() => (document.documentElement.dir = "rtl"));
+  expect(await places()).toEqual(ltr);
+  await ana.close();
+});
