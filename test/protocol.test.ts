@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { encodePage, encodeSection } from "../src/codec.ts";
+import { encodePage, encodeSection, RECORDS_PER_FRAME } from "../src/codec.ts";
 import { cleanName, parseFrame } from "../src/protocol.ts";
+import { SIZE_X, SIZE_Y, SIZE_Z } from "../src/terrain.ts";
 import { SECTION_COUNT, stampOf } from "../src/world.ts";
 
 const w = [1, 27404, 0];
@@ -39,8 +40,31 @@ describe("protocol", () => {
       { t: "tick", w, p: [1e9, 2, 3, 0, 0] },
       { t: "tick", w, e: "abc" },
       { t: "tick", w: [1, 2] },
+      { t: "hello", p: 1, v: "0.1.0", w: [...w, 0], h },
+      { t: "hello", p: 1, v: "0.1.0", w, h: [...h, 0] },
+      { t: "sec", w: [1, 2], k: 0, e: "" },
+      { t: "tick", w, e: 7 },
+      { t: "tick", w, p: [1, 2, 3, 0, 0, 0] },
+      { t: "tick", w, e: encodePage(Array.from({ length: RECORDS_PER_FRAME + 1 }, (_, i): [number, number] => [i, stampOf(1, 1)])) },
     ];
     for (const frame of bad) expect(parseFrame(frame as never)).toBeNull();
+  });
+
+  it("takes frames at the very edge of every bound, so no honest contact is dropped", () => {
+    // The largest seed and epoch a world can have (a seed is any 32-bit number), the longest version, both ends of a hash.
+    const top = [1, 0xffffffff, 0xffffffff];
+    const hashes = [0x7fffffff, -0x80000000, ...h.slice(2)];
+    expect(parseFrame({ t: "hello", p: 1, v: "x".repeat(64), w: top, h: hashes })).toMatchObject({ world: { generator: 1, seed: 0xffffffff, epoch: 0xffffffff }, hashes });
+    // The first and the last section.
+    for (const k of [0, SECTION_COUNT - 1]) expect(parseFrame({ t: "sec", w, k, e: encodeSection([[0, stampOf(1, 9)]]) })).toMatchObject({ section: k });
+    // A tick as full as this side sends one.
+    const full = Array.from({ length: RECORDS_PER_FRAME }, (_, i): [number, number] => [i, stampOf(i + 1, 3)]);
+    expect((parseFrame({ t: "tick", w, e: encodePage(full) }) as { edits: unknown[] }).edits).toHaveLength(RECORDS_PER_FRAME);
+    // A contact at a corner just outside the ground, high over the top, looking straight up or down: its tick and the
+    // edits in it are taken.
+    for (const p of [[-3.9, 70, -3.9, 0, 1.57], [SIZE_X + 3.9, -3.9, SIZE_Z + 3.9, 0, -1.57], [64, SIZE_Y + 31, 64, 0, 0]]) {
+      expect(parseFrame({ t: "tick", w, p, e: encodePage([[70, stampOf(4, 1)]]) }), `pose ${p}`).toMatchObject({ pose: p, edits: [[70, stampOf(4, 1)]] });
+    }
   });
 
   it("cleans a contact's name", () => {
@@ -48,6 +72,8 @@ describe("protocol", () => {
     expect(cleanName("x".repeat(40))).toBe("x".repeat(32));
     expect(cleanName("​")).toBeUndefined();
     expect(cleanName(42)).toBeUndefined();
+    // Combining marks alone draw nothing.
+    expect(cleanName("́̈")).toBeUndefined();
   });
 
   it("takes a name of blank-looking characters as no name, so the tag says your contact", () => {
