@@ -4,6 +4,8 @@ Each version Boo Blocks publishes, newest first. The manifest's `releaseNotes` i
 
 ## Unreleased
 
+- On a phone, a notice ("Bob is here") no longer covers the open menu (⋯): it waits unseen until the menu closes. The
+  status line stays on one line and ends in "…" when the contact's name is long, so it no longer runs under the notice.
 - Looking and walking around run smoother on a phone or a computer without a graphics card: the world is drawn only
   where the camera can see it. Before, every frame drew the whole world, behind the person too: on a computer
   drawing without a GPU, turning ran at 15-17 frames a second, now 24-26. The pictures are the same.
