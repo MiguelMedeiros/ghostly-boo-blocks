@@ -101,6 +101,10 @@ describe("protocol", () => {
     expect(cleanName("Maria Fernanda Souza – Engenharia")).toBe("Maria Fernanda Souza…");
     expect(cleanName("Jean-Pierre Fernandes--Albuquerque")).toBe("Jean-Pierre Fernandes…");
     expect(cleanName("Ana Souza Lima Costa -- Desenvolvimento")).toBe("Ana Souza Lima Costa…");
+    // Half is counted after those go: a run of dashes leaves nothing, a short word and dashes too little, so the
+    // name is cut between characters instead (never dropped to "your contact", never just "Ana…").
+    expect(cleanName(`${"-".repeat(20)} ${"x".repeat(30)}`)).toBe(`${"-".repeat(20)} ${"x".repeat(10)}…`);
+    expect(cleanName(`Ana ${"-".repeat(14)} ${"z".repeat(20)}`)).toBe(`Ana ${"-".repeat(14)} ${"z".repeat(12)}…`);
   });
 
   it("segments only the start of a very long name with no space to cut at", () => {
@@ -152,7 +156,7 @@ describe("protocol", () => {
   });
 
   it("gives back a cut name unchanged, so both sides show the same, and never more than 32", () => {
-    const names = ["Bartholomew Montgomery-Fitzgerald", "王".repeat(40), "🇧🇷".repeat(20), `a${"😀".repeat(40)}`, "a\u0301".repeat(40), "word ".repeat(20), "x-".repeat(30), "Maria Fernanda Souza - Engenharia"];
+    const names = ["Bartholomew Montgomery-Fitzgerald", "王".repeat(40), "🇧🇷".repeat(20), `a${"😀".repeat(40)}`, "a\u0301".repeat(40), "word ".repeat(20), "x-".repeat(30), "Maria Fernanda Souza - Engenharia", `${"-".repeat(20)} ${"x".repeat(30)}`, `Ana ${"-".repeat(14)} ${"z".repeat(20)}`];
     for (const name of names) {
       const once = cleanName(name)!;
       expect(cleanName(once), name).toBe(once);
