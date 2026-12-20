@@ -96,6 +96,36 @@ describe("protocol", () => {
     expect([...full]).toHaveLength(NAME_CHARS);
     expect(cleanName(full)).toBe(full);
     expect(cleanName(`${"x".repeat(31)} b`)).toBe(`${"x".repeat(31)}…`);
+    // The spaces and dashes before the word cut go too, so no "-" or "–" is left in front of the "…".
+    expect(cleanName("Maria Fernanda Souza - Engenharia")).toBe("Maria Fernanda Souza…");
+    expect(cleanName("Maria Fernanda Souza – Engenharia")).toBe("Maria Fernanda Souza…");
+    expect(cleanName("Jean-Pierre Fernandes--Albuquerque")).toBe("Jean-Pierre Fernandes…");
+    expect(cleanName("Ana Souza Lima Costa -- Desenvolvimento")).toBe("Ana Souza Lima Costa…");
+  });
+
+  it("segments only the start of a very long name with no space to cut at", () => {
+    const Real = Intl.Segmenter;
+    let read = 0;
+    class Counting {
+      segment(text: string): Iterable<Intl.SegmentData> {
+        const all = new Real(undefined, { granularity: "grapheme" }).segment(text);
+        return {
+          *[Symbol.iterator]() {
+            for (const s of all) {
+              read++;
+              yield s;
+            }
+          },
+        };
+      }
+    }
+    try {
+      (Intl as { Segmenter?: unknown }).Segmenter = Counting;
+      expect(cleanName("王".repeat(100_000))).toBe(`${"王".repeat(31)}…`);
+    } finally {
+      (Intl as { Segmenter?: unknown }).Segmenter = Real;
+    }
+    expect(read).toBeLessThanOrEqual(NAME_CHARS);
   });
 
   it("cuts a name with no space to keep between two characters as one sees them", () => {
@@ -122,7 +152,7 @@ describe("protocol", () => {
   });
 
   it("gives back a cut name unchanged, so both sides show the same, and never more than 32", () => {
-    const names = ["Bartholomew Montgomery-Fitzgerald", "王".repeat(40), "🇧🇷".repeat(20), `a${"😀".repeat(40)}`, "a\u0301".repeat(40), "word ".repeat(20), "x-".repeat(30)];
+    const names = ["Bartholomew Montgomery-Fitzgerald", "王".repeat(40), "🇧🇷".repeat(20), `a${"😀".repeat(40)}`, "a\u0301".repeat(40), "word ".repeat(20), "x-".repeat(30), "Maria Fernanda Souza - Engenharia"];
     for (const name of names) {
       const once = cleanName(name)!;
       expect(cleanName(once), name).toBe(once);
